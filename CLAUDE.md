@@ -72,7 +72,7 @@ ssh … "cd ~/applications/dtvxxevyxd/public_html && wp eval 'tlt_cb_bump_cache(
 
 ## Next projects (not yet started)
 
-- **Inventory system** — pull TLT's current inventory out of Airtable and build it as a Callboard-style WP plugin + SPA + Google Sheets (or a WP custom table — TBD). Scope, schema, and Airtable export path are still to be discussed; I'd start by reading the Callboard pattern section above, then asking Blake what Airtable tracks today (props? costumes? furniture? consumables?), who edits vs. views, and whether photos/attachments come along in the port.
+- **Inventory system** — design written up in **`_planning/INVENTORY_PLAN.md`** (read it first). Summary: one-time export of the Airtable "TLT INVENTORY" base (2,887 items, ~98% with photos; checkout tables nearly unused) → Callboard-style plugin `tlt-inventory` + phone-first SPA, storage in **WP custom tables** (not Sheets), QR labels encoding `/i/<code>` short URLs, audit mode to re-verify stale data, one checkout engine for rental / borrow / show use. Airtable connector is linked in Claude (read-only use so far). **Phase 0 (export) done 2026-12-01**: `wordpress/import/airtable_export.py` → `archive/airtable/` (14.2 GB, local only, not yet backed up to TLT-SERVER, which waits until the import is verified). Next: slice 1 (plugin skeleton + import + search + labels). Open questions are in §8 of the plan.
 
 ## Recent work (most recent session — late June 2026)
 
@@ -192,7 +192,7 @@ The extraction script (`C:/temp/extract_outsider_mobile.py`) composites each lay
 - **Git push/pull is pre-authorized.** When Blake says "push to git", commit any outstanding work with sensible messages and push to origin. When he says "pull from git", run `git pull`. Don't re-confirm routine cases. STILL pause and flag if: a new secret/credential would be committed, there's a merge conflict, or a push would need a force-push. Repo: github.com/brytheatrics/tlt-website.
 - **`tlt-manager/` is a SEPARATE project** that happens to live in this working dir (Google Apps Script: Ludus sync/casting/bios). It is gitignored and contains a Google service-account key — NEVER commit anything under it to the website repo.
 - **Cloudways deploy toolkit is in `deploy/`** (`export_db.py`, `sync_down.py`, `DEPLOY.md`). `deploy/cloudways.json` is gitignored (per-machine credentials) and currently points at the live paid server. **After every code push, purge the Cloudways Full Page Cache from the dashboard** — WP-CLI cache flush does NOT clear it and code changes will appear stale without a manual purge.
-- User has two computers (home + work) and wants Claude Code to work from either. Plan: keep this repo in Git, Cloudways for DB/uploads, MDs synced via Git.
+- Blake works from **one computer only** (the old home + work two-machine plan was dropped). Pushing to GitHub is for off-machine backup, not syncing.
 - User prefers shorter responses. Don't over-explain. Don't run diagnostic bash for pure-question conversations.
 - DB is on Local Sites' MySQL; not in repo. Schema/content sync to Cloudways happens during deploy (one-time export-import).
 - Image files referenced by templates may need to be present in `/wp-content/uploads/` for pages to render correctly.

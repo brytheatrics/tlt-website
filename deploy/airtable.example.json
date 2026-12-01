@@ -1,0 +1,4 @@
+{
+  "_comment": "Copy to deploy/airtable.json (gitignored) and paste a READ-ONLY Airtable Personal Access Token. Create at https://airtable.com/create/tokens with scopes data.records:read + schema.bases:read, access limited to the inventory bases.",
+  "token": "patXXXXXXXXXXXXXX.XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+}
