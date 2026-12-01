@@ -41,6 +41,39 @@ pymysql.connect(host='127.0.0.1', port=10005, user='root', password='root', data
 
 `page-home.php`, `page-splash.php`, `page-visit.php`, `page-contact.php`, `page-board-and-staff.php`, `page-auditions.php`, `page-ticketinfo.php`, `page-season-tickets.php`, `page-donation-request.php`, `page-press.php`, `page-press-post.php`, `page-job-openings.php`, `page-job-posting.php`, `page-off-the-shelf.php`, `page-education.php`, `page-prior-seasons.php`, `page-post-listing.php`, `page-ticketing.php`, `page-designed.php`, `page-campaign.php`, `page-styleguide.php`, `page-calendar.php`
 
+## The Callboard pattern (reusable blueprint for future apps)
+
+Callboard is the template for any app that needs a staff-facing tool backed by a shared data source. The planned inventory integration (see "Next projects") will follow this exact pattern. If you're building a new TLT app, start by reading `wordpress/plugins/tlt-callboard/tlt-callboard.php` end-to-end once.
+
+**Architecture:**
+- **WordPress plugin** at `wordpress/plugins/tlt-callboard/tlt-callboard.php` registers REST endpoints under `/wp-json/callboard/v1/` and serves a static SPA at `/callboard/index.html`.
+- **Frontend** is a single HTML file: `deploy/callboard-frontend/index.html` locally, deployed to `/callboard/index.html` on the server. GAS-style `google.script.run.<method>(…)` calls go through a Proxy shim that maps method names → REST paths via `CB_READ_ROUTES` and `CB_WRITE_ROUTES`.
+- **Source of truth is Google Sheets.** A service account (`tlt-bio-app-562a4e56ec80.json`, stored outside the repo) reads/writes via the Sheets + Drive v3 APIs. Helpers in the plugin: `tlt_callboard_sheets_get`, `tlt_callboard_sheets_write`, `tlt_callboard_sheets_batch_write`, `tlt_cb_drive_find_in_folder`, `tlt_cb_drive_copy`.
+- **Multi-season registry** (`tlt_cb_season_registry()`, `tlt_cb_current_sheet_id()`) maps `season → sheet_id` so one plugin instance serves multiple season sheets. The registry itself is a sheet; rollover is a row edit, never add/delete.
+- **Contactbook** is a separate spreadsheet shared across all seasons. Lookups by first+last are case-insensitive. Column K holds a per-person bio token used for both `/bio/` and `/reports/` tokenized access.
+
+**Deploy (from `deploy/`):**
+```bash
+scp -i /c/Users/blake/.ssh/tlt_cloudways wordpress/plugins/tlt-callboard/tlt-callboard.php master_vdrkzztcte@64.23.180.12:~/applications/dtvxxevyxd/public_html/wp-content/plugins/tlt-callboard/tlt-callboard.php
+scp -i /c/Users/blake/.ssh/tlt_cloudways deploy/callboard-frontend/index.html master_vdrkzztcte@64.23.180.12:~/applications/dtvxxevyxd/public_html/callboard/index.html
+# Then bump the sheet-cache so the next read sees fresh data:
+ssh … "cd ~/applications/dtvxxevyxd/public_html && wp eval 'tlt_cb_bump_cache();'"
+```
+- **No Cloudways FPC purge needed for plugin PHP changes** (loaded fresh on each request). **DO purge FPC for `/callboard/index.html` static changes** — it's cached by Cloudways' server-level Full Page Cache; append `?v=N` to the URL to bust the cache during testing, purge from the Cloudways dashboard before telling anyone else.
+
+**Gotchas to know about before writing code:**
+- **Sheets write quota is 60/min per user.** Collapse multi-cell writes into one `values:batchUpdate` via `tlt_callboard_sheets_batch_write` (`tlt_cb_co_mark_rows_signed_batch` is the pattern: N rows × 3 cells → 1 quota unit). Both write helpers also have 2s/4s/8s/16s retry-on-429 backoff built in.
+- **Welcome-email preflight pattern** (`tlt_cb_validate_welcome_core`, `tlt_cb_validate_show_welcome`, `tlt_cb_validate_staff_bio_invite`): every send endpoint accepts `dryRun: true` and returns `{warnings: […]}`. Frontend does a dry-run first, pops `showSendWarningsDialog` if warnings, real-send on "Send Anyway." Reuse this for any inventory send/notification flow.
+- **Tokenized URLs** (bio/reports/emergency) are keyed by Contactbook col K. `tlt_cb_ensure_bio_token($first, $last, $seed)` mints on demand and is idempotent (returns the existing token if already minted).
+
+**Adjacent apps that follow the same pattern:**
+- **Callscript** (`wordpress/plugins/tlt-callscript/`) — digital papertech on PDFs. WP plugin + static SPA + its own SQL tables (not sheets). Shared-password auth, no user accounts.
+- **Rehearsal Reports** — Google Apps Script backend at `G:/My Drive/WebApp Production/tlt-reports-package/tlt-reports-backend/TLTReportsApp.js`, pushed via `clasp push` (clasp config co-located). Distribution reads the Theatre tab + `ALWAYS_INCLUDE_THEATRE_ROLES` constant, resolves emails via the Contactbook. Keep role names in `ALWAYS_INCLUDE_THEATRE_ROLES` in sync with the Theatre tab labels — renaming a row without updating the constant silently drops people from the distribution.
+
+## Next projects (not yet started)
+
+- **Inventory system** — pull TLT's current inventory out of Airtable and build it as a Callboard-style WP plugin + SPA + Google Sheets (or a WP custom table — TBD). Scope, schema, and Airtable export path are still to be discussed; I'd start by reading the Callboard pattern section above, then asking Blake what Airtable tracks today (props? costumes? furniture? consumables?), who edits vs. views, and whether photos/attachments come along in the port.
+
 ## Recent work (most recent session — late June 2026)
 
 - **Show page final layout** — `single-tlt_show.php` rewritten to a clean left/right split.
