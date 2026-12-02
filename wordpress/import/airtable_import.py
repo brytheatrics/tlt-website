@@ -3,9 +3,11 @@ Import the Airtable export (archive/airtable/, made by airtable_export.py) into
 the tlt-inventory plugin's tables on the LOCAL Sites database, and make
 web-sized copies of every photo.
 
-Pre-launch tool: re-running REPLACES imported rows (matched on airtable_id),
-so it's safe to tweak inv_value_map.csv and run again. Don't run it against a
-database where people have started editing items in the app.
+Re-running refreshes imported rows (matched on airtable_id), so it's safe to
+tweak inv_value_map.csv and run again. Items people have touched in the app
+(edited, verified, seen, photographed, removed) are left alone, and items
+deleted in the app are not brought back. --reset refuses to run once any app
+change exists.
 
 Prereqs:
   - Local Sites "tlt" running (MySQL on 127.0.0.1:10005)
@@ -38,6 +40,8 @@ EXPORT = REPO / "archive" / "airtable"
 VALUE_MAP = Path(__file__).with_name("inv_value_map.csv")
 # Hand-checked corrections for measurements entered with the wrong unit in Airtable.
 DIM_FIXES = Path(__file__).with_name("inv_dim_fixes.csv")
+# Second cleanup pass (Blake-approved): moves, renames, merges, drops, group themes.
+CLEANUP2 = Path(__file__).with_name("inv_cleanup_pass2.csv")
 UPLOADS = Path(r"C:\Users\blake\Local Sites\tlt\app\public\wp-content\uploads")
 DB = dict(host="127.0.0.1", port=10005, user="root", password="root", database="local", charset="utf8mb4")
 P = "wp_tlt_inv_"
@@ -110,6 +114,60 @@ def iso_dt(s):
 # --------------------------------------------------------------------------- #
 # Value cleanup
 # --------------------------------------------------------------------------- #
+
+FIELD_KEY = {"Color": "color", "Sub type": "kind", "Theme": "theme", "Material": "material"}
+
+
+def load_cleanup2():
+    """{(type, value): [(action, new_value), ...]} for approved rows."""
+    out = {}
+    if CLEANUP2.exists():
+        with CLEANUP2.open(encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f):
+                if (r["approve (Y/N)"] or "").strip().upper() != "Y":
+                    continue
+                key = (FIELD_KEY.get(r["field"].strip(), r["field"].strip().lower()), r["current value"])
+                out.setdefault(key, []).append((r["action"].strip(), r["new value"].strip()))
+    return out
+
+
+def apply_cleanup2(tags, rules):
+    out = []
+    for t in tags:
+        acts = rules.get((t["t"], t["v"]), [])
+        keep = {"t": t["t"], "v": t["v"]}
+        for act, new in acts:
+            if act == "drop":
+                keep = None
+            elif act == "move to Material" and keep:
+                keep = {"t": "material", "v": new}
+            elif act in ("rename", "merge into") and keep:
+                keep = {"t": keep["t"], "v": new}
+            elif act == "also add Theme":
+                out.append({"t": "theme", "v": new})
+        if keep:
+            out.append(keep)
+    seen, uniq = set(), []
+    for t in out:
+        k = (t["t"], t["v"].lower())
+        if k not in seen:
+            seen.add(k)
+            uniq.append(t)
+    return uniq
+
+
+def cleanup2_aliases(rules):
+    """Old name -> current name, so searching an old term still finds items."""
+    al = {}
+    for (t, old), acts in rules.items():
+        for act, new in acts:
+            # Sub type renames fixed wrong data ("Vanity" on a music box) — not real synonyms.
+            if t == "kind":
+                continue
+            if act in ("rename", "merge into", "move to Material") and new and new.lower() != old.lower():
+                al[old.lower()] = new
+    return al
+
 
 def load_dim_fixes():
     """{airtable_id: {axis: (inches or None, note)}}"""
@@ -228,6 +286,29 @@ class Photos:
 # Import
 # --------------------------------------------------------------------------- #
 
+# An item with any sign of use in the app belongs to the app, not to the import.
+TOUCHED = f"""(COALESCE(updated_by,'') <> 'Airtable import' OR verified_at IS NOT NULL
+               OR last_seen_at IS NOT NULL OR status = 'retired'
+               OR id IN (SELECT item_id FROM {P}log WHERE item_id IS NOT NULL))"""
+
+
+def app_changes(cur):
+    """What --reset would destroy: {description: count}, only non-zero entries."""
+    checks = {
+        "items changed in the app": f"SELECT COUNT(*) FROM {P}items WHERE airtable_id IS NOT NULL AND {TOUCHED}",
+        "items added in the app": f"SELECT COUNT(*) FROM {P}items WHERE airtable_id IS NULL",
+        "items deleted in the app": f"SELECT COUNT(*) FROM {P}tombstones",
+        "history entries": f"SELECT COUNT(*) FROM {P}log",
+    }
+    out = {}
+    for what, sql in checks.items():
+        cur.execute(sql)
+        n = cur.fetchone()[0]
+        if n:
+            out[what] = n
+    return out
+
+
 class Importer:
     def __init__(self, cx, photos, vm):
         self.cx = cx
@@ -235,11 +316,29 @@ class Importer:
         self.ph = photos
         self.vm = vm
         self.dim_fixes = load_dim_fixes()
+        self.cleanup2 = load_cleanup2()
         self.loc = {}          # airtable loc rec id -> our id
         self.item = {}         # airtable item rec id -> our id
         self.unmapped = {}     # (field, value) -> count
         self.label_clash = []
         self.photo_rows = []   # (item_id, sort, web, thumb, att_id)
+        # FOR UPDATE: nobody can edit an item between this check and the commit.
+        self.protected = dict(self.q(f"""SELECT airtable_id, id FROM {P}items
+                                         WHERE airtable_id IS NOT NULL AND {TOUCHED} FOR UPDATE""").fetchall())
+        self.deleted = {r[0] for r in self.q(f"SELECT airtable_id FROM {P}tombstones").fetchall()}
+        self.kept = 0
+        self.not_revived = 0
+
+    def skip(self, rec_id):
+        """True if the app owns this record now (changed there, or deleted there)."""
+        if rec_id in self.deleted:
+            self.not_revived += 1
+            return True
+        if rec_id in self.protected:
+            self.item[rec_id] = self.protected[rec_id]   # old checkouts still link to it
+            self.kept += 1
+            return True
+        return False
 
     def q(self, sql, args=None):
         self.cur.execute(sql, args)
@@ -305,6 +404,8 @@ class Importer:
 
     # ---- items ----------------------------------------------------------- #
     def product_item(self, base_name, r, force_category=None):
+        if self.skip(r["id"]):
+            return None
         f = r["f"]
         tags, extra = [], {}
         category = force_category or TYPE_TO_CAT.get(f.get("Type"), "prop")
@@ -331,13 +432,8 @@ class Importer:
         if f.get("Item Condition"):
             hit = self.map_value("Item Condition", f["Item Condition"])
             cond = hit[1] if hit and hit[0] == "condition" else None
-        # de-dupe tags, keep order
-        seen, uniq = set(), []
-        for t in tags:
-            k = (t["t"], t["v"].lower())
-            if k not in seen:
-                seen.add(k)
-                uniq.append(t)
+        # pass-2 cleanup also de-dupes, keeping order
+        uniq = apply_cleanup2(tags, self.cleanup2)
         locs = f.get("Location") or []
         # Keep unmapped Airtable fields (old checkout plumbing etc.) so nothing is lost.
         mapped = {"Product ID", "Product Name", "Show on Rental", "Images", "Type", "Sub Type", "Colors",
@@ -377,6 +473,8 @@ class Importer:
         return item_id
 
     def tool_item(self, r):
+        if self.skip(r["id"]):
+            return None
         f = r["f"]
         tags = []
         if f.get("Type"):
@@ -563,8 +661,16 @@ def main():
     if not row:
         sys.exit("tlt-inventory tables/secret missing — activate the TLT Inventory plugin in wp-admin first.")
     secret = row[0]
+    cur.execute(f"SHOW TABLES LIKE '{P}tombstones'")
+    if not cur.fetchone():
+        sys.exit("The plugin's tables are out of date: load any page on the site once, then run this again.")
 
     if args.reset:
+        changes = app_changes(cur)
+        if changes:
+            sys.exit("--reset refused: it would erase work done in the app ("
+                     + ", ".join(f"{n} {what}" for what, n in changes.items())
+                     + "). Run without --reset; app changes are kept.")
         for t in ("photos", "labels", "locations", "items", "issues", "log", "loans", "loan_items", "parties",
                   "con_products", "con_suppliers", "shopping_list"):
             cur.execute(f"DELETE FROM {P}{t}")
@@ -584,6 +690,7 @@ def main():
     print("Items (furniture base):", n)
     n = sum(1 for r in shop.records("Product Inventory") if im.tool_item(r))
     print("Tools (scene shop):", n)
+    print(f"Left alone (changed in the app): {im.kept} | not brought back (deleted in the app): {im.not_revived}")
     print("Free barcodes -> unassigned labels:", im.free_barcodes(inv))
     print("Rental contacts / old checkouts:", im.loans(inv))
     print("Concession suppliers / products:", im.concessions(im.bases["concessions"]))
@@ -593,6 +700,10 @@ def main():
         print(f"Resizing {len(photos.jobs)} photos…")
     photos.wait()
     im.flush_photos()
+    # Old names → current names for search ("cheetah print" → Animal print).
+    aliases = json.dumps(cleanup2_aliases(im.cleanup2), ensure_ascii=False)
+    cur.execute("""INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('tlt_inv_aliases', %s, 'no')
+                   ON DUPLICATE KEY UPDATE option_value=VALUES(option_value)""", (aliases,))
     cx.commit()
 
     cur.execute(f"SELECT category, COUNT(*) FROM {P}items GROUP BY category ORDER BY 2 DESC")

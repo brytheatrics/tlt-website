@@ -1,0 +1,71 @@
+﻿approve (Y/N),field,current value,items,action,new value,why
+Y,Color,Greenware,8,move to Material,Ceramic,"unfired ceramic; Material ""Ceramic"" already exists"
+Y,Color,Cork,9,move to Material,Cork,a material
+Y,Color,Etched glass,7,move to Material,Etched glass,a material/finish
+Y,Color,Marble,4,move to Material,Marble,a material
+Y,Color,Paper,31,move to Material,Paper,"a material, not a color"
+Y,Color,Plastic,15,move to Material,Plastic,a material
+Y,Color,Rope,5,move to Material,Rope,a material
+Y,Color,Woven,10,move to Material,Woven,a material/texture
+Y,Color,Cheetah Print,2,rename,Animal print,a pattern; clearer name
+Y,Color,Avacado,6,rename,Avocado,typo
+Y,Sub type,Prop money,1,rename,Cash box,"only item is ""Green Cash Box Suitcase"""
+Y,Sub type,Vanity,1,rename,Music box,"only item is ""Wooden Music Box"""
+Y,Color,Coffee,1,merge into,Brown,used once
+Y,Color,Raw Sienna,2,merge into,Brown,2 items; reads as brown
+Y,Color,Creamy white,2,merge into,Cream,near-duplicate (2 items)
+Y,Color,Mint Green,1,merge into,Light Green,used once; near-duplicate
+Y,Color,Rainbow,4,merge into,Multicolor,same meaning
+Y,Color,Apricot,1,merge into,Peach,used once; near-duplicate
+Y,Theme,Dining,27,merge into,Servingware,overlaps Servingware (27 items)
+Y,Sub type,Cable,1,drop,,"only item also has ""DMX cable"""
+Y,Sub type,Scenic,1,drop,,on a door; Type already says Scenic
+Y,Theme,Set Dressing,2,drop,,2 items; almost everything is set dressing
+Y,Sub type,Bowl,51,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Cup,11,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Cutlery,13,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Decanter,15,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Dish,55,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Goblet,7,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Mug,21,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Napkin,24,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Pitcher,21,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Plate,48,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Stein,23,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Tea Set,13,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Teacup,15,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Teapot,11,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Tray,44,also add Theme,Dinnerware,"so searching/filtering ""Dinnerware"" finds it; keeps the sub type"
+Y,Sub type,Adding machine,2,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,CD,1,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Calculator,2,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Camera,19,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Cash register,2,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Cassette,4,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Computer,8,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Keyboard,5,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Phone,36,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Projector,4,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Radio,13,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Record (vinyl),1,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Remote,4,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Speaker,1,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Stereo,6,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Television,1,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Typewriter,7,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,VHS,1,also add Theme,Electronics & media,"so searching/filtering ""Electronics & media"" finds it; keeps the sub type"
+Y,Sub type,Candle,53,also add Theme,Practical lighting,"so searching/filtering ""Practical lighting"" finds it; keeps the sub type"
+Y,Sub type,Candleholder,33,also add Theme,Practical lighting,"so searching/filtering ""Practical lighting"" finds it; keeps the sub type"
+Y,Sub type,Flashlight,5,also add Theme,Practical lighting,"so searching/filtering ""Practical lighting"" finds it; keeps the sub type"
+Y,Sub type,Lamp,1,also add Theme,Practical lighting,"so searching/filtering ""Practical lighting"" finds it; keeps the sub type"
+Y,Sub type,Lantern,3,also add Theme,Practical lighting,"so searching/filtering ""Practical lighting"" finds it; keeps the sub type"
+Y,Sub type,Lightbulb / practical,3,also add Theme,Practical lighting,"so searching/filtering ""Practical lighting"" finds it; keeps the sub type"
+Y,Sub type,Oil lamp,8,also add Theme,Practical lighting,"so searching/filtering ""Practical lighting"" finds it; keeps the sub type"
+Y,Sub type,Armchair,12,also add Theme,Seating,"so searching/filtering ""Seating"" finds it; keeps the sub type"
+Y,Sub type,Bench,2,also add Theme,Seating,"so searching/filtering ""Seating"" finds it; keeps the sub type"
+Y,Sub type,Chair,19,also add Theme,Seating,"so searching/filtering ""Seating"" finds it; keeps the sub type"
+Y,Sub type,Couch,9,also add Theme,Seating,"so searching/filtering ""Seating"" finds it; keeps the sub type"
+Y,Sub type,Loveseat,5,also add Theme,Seating,"so searching/filtering ""Seating"" finds it; keeps the sub type"
+Y,Sub type,Settee,3,also add Theme,Seating,"so searching/filtering ""Seating"" finds it; keeps the sub type"
+Y,Sub type,Stool,3,also add Theme,Seating,"so searching/filtering ""Seating"" finds it; keeps the sub type"
+Y,Material,Tarnished,33,keep,,"a finish, not a material; left as-is (mark N to keep, or change action)"

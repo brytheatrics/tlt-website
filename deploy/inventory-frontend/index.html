@@ -209,6 +209,12 @@
   .frange { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
   .frange .dl { width: 56px; font-size: 14px; color: var(--muted); }
   .frange input { width: 100px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 16px; }
+  .fq { width: 100%; padding: 8px 11px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 16px; margin-bottom: 8px; }
+  .dym { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 9px 12px; margin: 0 0 12px; font-size: 15px; }
+  .dym-b { border: 0; background: none; color: var(--accent); font-weight: 700; font-size: 15px; padding: 0; text-decoration: underline; }
+  .related { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .rel-b { border: 1px solid #d1d5db; background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 14px; text-transform: capitalize; }
+  .rel-b .oc { color: #9ca3af; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -233,6 +239,7 @@
       </button>
       <h1 id="title">Inventory</h1>
       <button class="pill hidden" id="doneBtn" style="border:0;color:#fff;font-weight:600;padding:5px 14px">Done</button>
+      <button class="pill hidden" id="addBtn" style="border:0;color:var(--accent);background:#fff;font-weight:600;padding:5px 12px">＋ Add</button>
       <span class="pill" id="who"></span>
     </div>
     <div id="searchWrap">
@@ -342,16 +349,17 @@ let flushing = false;
 async function flushQueue() {
   if (flushing || !queue.length || !token) return;
   flushing = true;
-  const keep = [];
-  for (const job of queue) {
+  const keep = [], batch = queue.slice();
+  for (const job of batch) {
     if (job.failed) { keep.push(job); continue; }
     try { await api(job.method, job.path, job.body); }
     catch (e) {
-      if (e.status === 0) { keep.push(job); }                     // still offline
+      if (e.status === 0 || e.status === 401) { keep.push(job); }  // still offline, or signed out: try again later
       else { job.failed = e.message; keep.push(job); }           // server said no — needs a human
     }
   }
-  queue = keep; saveQueue(); flushing = false;
+  queue = keep.concat(queue.slice(batch.length));   // plus anything queued while we were sending
+  saveQueue(); flushing = false;
   if (!queue.length) { toast('Synced.'); loadCatalog(true); }
 }
 window.addEventListener('online', flushQueue);
@@ -398,12 +406,23 @@ const fmtDate = s => s ? new Date(s.replace(' ', 'T')).toLocaleDateString(undefi
 let cat = JSON.parse(localStorage.getItem(LS.catalog) || 'null');   // { v, photoBase, locations, items }
 let index = [];
 
+// Old names (aliases) and the word list used for "Did you mean…?"
+let aliasRev = {};            // current value (lower) -> [old names]
+let vocab = new Map();        // word -> how many items use it
+
 function buildIndex() {
   if (!cat) { index = []; return; }
+  aliasRev = {};
+  Object.entries(cat.aliases || {}).forEach(([old, cur]) => (aliasRev[cur.toLowerCase()] = aliasRev[cur.toLowerCase()] || []).push(old));
+  vocab = new Map();
   index = cat.items.map(r => {
     const loc = r[4] && cat.locations[r[4]];
-    const tagText = r[3].map(t => t.split(':').slice(1).join(':')).join(' ');
+    const vals = r[3].map(t => t.split(':').slice(1).join(':'));
+    const oldNames = vals.flatMap(v => aliasRev[v.toLowerCase()] || []);   // "cheetah print" still finds Animal print
+    const tagText = vals.concat(oldNames).join(' ');
     const hay = (r[1] + ' ' + tagText + ' ' + CAT_LABEL[r[2]] + ' ' + (loc ? loc.join(' ') : '')).toLowerCase();
+    new Set((r[1] + ' ' + vals.join(' ')).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^\d+$/.test(w)))
+      .forEach(w => vocab.set(w, (vocab.get(w) || 0) + 1));
     const name = r[1].toLowerCase();
     return { r, hay, words: hay.split(/[^a-z0-9]+/).filter(Boolean), name, fv: facetValues(r),
              sortKey: name.replace(/^[^a-z0-9]+/, '') };   // '"Betsy" Dish' sorts under B
@@ -439,6 +458,71 @@ function near(a, b) {
 }
 
 /** Text search + type (+ filters unless raw). raw=true returns index entries, unfiltered by facets. */
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+  {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    // swapped neighbours ("kettel" ↔ "kettle") count as one typo
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+
+/** "Did you mean…?" — swap each unknown word for the closest real one (most-used wins ties). */
+function didYouMean(q) {
+  let changed = false;
+  const out = q.toLowerCase().split(/\s+/).filter(Boolean).map(t => {
+    const w = t.replace(/[^a-z0-9]/g, '');
+    // Known word (in items or the thesaurus) — not a typo, so don't "correct" sofa → soda.
+    if (w.length < 3 || vocab.has(w) || [...vocab.keys()].some(v => v.startsWith(w)) || thesaurus.some(g => g.includes(w))) return t;
+    const max = w.length < 6 ? 1 : 2;
+    let best = null, bd = 9, bn = -1;
+    // Candidates: words on items plus thesaurus words ("kettel" → kettle, not settee).
+    const pool = new Map(vocab);
+    thesaurus.flat().forEach(x => x.split(' ').forEach(w2 => { if (w2.length >= 3 && !pool.has(w2)) pool.set(w2, 0); }));
+    for (const [v, n] of pool) {
+      const dd = lev(w, v);
+      if (dd <= max && (dd < bd || (dd === bd && n > bn))) { best = v; bd = dd; bn = n; }
+    }
+    if (best) { changed = true; return best; }
+    return t;
+  });
+  return changed ? out.join(' ') : null;
+}
+
+/* Thesaurus: related-word groups (thesaurus.json next to this page). */
+let thesaurus = JSON.parse(localStorage.getItem('tltInv.thes') || '[]');
+fetch('/inventory/thesaurus.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => {
+  if (!d || !Array.isArray(d.groups)) return;
+  thesaurus = d.groups.map(g => g.map(x => String(x).toLowerCase()));
+  localStorage.setItem('tltInv.thes', JSON.stringify(thesaurus));
+  if (cat && route().name === 'list' && state.q) renderList();
+}).catch(() => {});
+
+/** Related searches for the query: other words from any thesaurus group it hits, that actually find items. */
+function relatedFor(q) {
+  const ql = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (ql.length < 3 || !thesaurus.length) return [];
+  const toks = ql.split(' ');
+  const hits = thesaurus.filter(g => g.some(t => t === ql || toks.includes(t) || (t.includes(' ') && ql.includes(t))));
+  const cand = [...new Set(hits.flat())].filter(t => t !== ql && !toks.includes(t));
+  return cand.map(t => [t, search(t, state.cat).length]).filter(x => x[1] > 0)
+    .sort((a, b) => b[1] - a[1]).slice(0, 8);
+}
+
+/** Old name typed? Say what it's called now. */
+function aliasNote(q) {
+  const ql = q.trim().toLowerCase();
+  if (ql.length < 3 || !cat || !cat.aliases) return null;
+  for (const [old, cur] of Object.entries(cat.aliases)) {
+    if (ql === old || (ql.length >= 4 && old.startsWith(ql) && !cur.toLowerCase().startsWith(ql))) return { old, cur };
+  }
+  return null;
+}
+
 function search(q, category, raw) {
   const toks = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const out = [];
@@ -555,6 +639,20 @@ function openFilters() {
   document.body.appendChild(m);
   const body = m.querySelector('#fBody');
   const base = () => search(state.q, state.cat, true);   // text + type only; facets applied below
+  const fq = {};               // per-section search text
+  const expanded = new Set();  // sections showing every option
+
+  // Show/hide chips in one section for its search text — no redraw, so typing keeps focus.
+  const applyFq = sec => {
+    const k = sec.dataset.sec, q = (fq[k] || '').trim().toLowerCase();
+    let shown = 0;
+    sec.querySelectorAll('.ochip[data-fk]').forEach(c => {
+      const vis = q ? c.dataset.l.includes(q) : (expanded.has(k) || !c.classList.contains('x'));
+      c.classList.toggle('hidden', !vis); if (vis) shown++;
+    });
+    const all = sec.querySelector('[data-all]'); if (all) all.classList.toggle('hidden', !!q);
+    const nm = sec.querySelector('.nomatch'); if (nm) nm.classList.toggle('hidden', !(q && !shown));
+  };
 
   const draw = () => {
     const keep = body.scrollTop;
@@ -568,12 +666,18 @@ function openFilters() {
                          : [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || facetLabel(f.k, a).localeCompare(facetLabel(f.k, b)));
       [...sel].forEach(v => { if (!opts.includes(v)) opts.unshift(v); });
       if (!opts.length) return '';
-      const LIMIT = 10;
-      const shown = f.order ? opts : [...sel].concat(opts.filter(v => !sel.has(v))).slice(0, Math.max(LIMIT, sel.size));
-      return `<div class="fsec"><div class="fsec-h">${esc(f.label)}${sel.size ? ` <span class="fsec-n">${sel.size}</span>` : ''}</div><div class="chipset">
-        ${shown.map(v => `<button class="ochip ${sel.has(v) ? 'on' : ''}" data-fk="${f.k}" data-v="${esc(v)}">${f.sw ? swatch(v) : ''}${esc(facetLabel(f.k, v))}
+      // Long lists: every option is rendered, but only the top 10 (plus picks) show
+      // until you type in the section's search box or tap "Show all".
+      const long = !f.order && opts.length > 10;
+      const ordered = [...sel].concat(opts.filter(v => !sel.has(v)));
+      return `<div class="fsec" data-sec="${f.k}"><div class="fsec-h">${esc(f.label)}${sel.size ? ` <span class="fsec-n">${sel.size}</span>` : ''}</div>
+        ${long ? `<input class="fq" data-fq="${f.k}" placeholder="Search ${esc(f.label.toLowerCase())}…" value="${esc(fq[f.k] || '')}" autocomplete="off" enterkeyhint="search">` : ''}
+        <div class="chipset">
+        ${ordered.map((v, i) => `<button class="ochip ${sel.has(v) ? 'on' : ''} ${long && i >= Math.max(10, sel.size) ? 'x' : ''}"
+            data-fk="${f.k}" data-v="${esc(v)}" data-l="${esc(facetLabel(f.k, v).toLowerCase())}">${f.sw ? swatch(v) : ''}${esc(facetLabel(f.k, v))}
           <span class="oc">${counts.get(v) || 0}</span></button>`).join('')}
-        ${!f.order && opts.length > shown.length ? `<button class="ochip add" data-more="${f.k}">All ${opts.length}…</button>` : ''}
+        ${long ? `<button class="ochip add" data-all="${f.k}">${expanded.has(f.k) ? 'Show fewer' : `Show all ${opts.length}`}</button>` : ''}
+        <span class="hint nomatch hidden">No matches</span>
       </div></div>`;
     }).join('') + `<div class="fsec"><div class="fsec-h">Dimensions <span class="hint">e.g. 2' 6" or 30 (inches)</span></div>
       ${DIMS.map(([axis, label]) => { const r = filt.dim[axis] || [];
@@ -581,6 +685,7 @@ function openFilters() {
           <input class="fmin" placeholder="min" value="${r[0] != null ? esc(fmtInches(r[0])) : ''}">
           <span>to</span><input class="fmax" placeholder="max" value="${r[1] != null ? esc(fmtInches(r[1])) : ''}"></div>`; }).join('')}
       </div>`;
+    body.querySelectorAll('.fsec[data-sec]').forEach(applyFq);
     m.querySelector('#fApply').textContent = `Show ${results.toLocaleString()} item${results === 1 ? '' : 's'}`;
     body.scrollTop = keep;
   };
@@ -592,16 +697,18 @@ function openFilters() {
   body.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.fk) { toggle(b.dataset.fk, b.dataset.v); draw(); return; }
-    if (b.dataset.more) {
-      const k = b.dataset.more, f = FACETS.find(x => x.k === k), pool = base(), counts = new Map();
-      pool.forEach(e2 => { if (passes(e2, k)) e2.fv[k].forEach(v => counts.set(v, (counts.get(v) || 0) + 1)); });
-      const byLabel = new Map([...counts.keys()].map(v => [facetLabel(k, v), v]));
-      const picked = await pickFrom({ title: f.label, allowNew: false, sw: !!f.sw,
-        options: [...counts.entries()].map(([v, n]) => [facetLabel(k, v), n]).sort((a, c) => c[1] - a[1] || a[0].localeCompare(c[0])),
-        selected: [...(filt.f[k] || [])].map(v => facetLabel(k, v)) });
-      if (picked) filt.f[k] = new Set(picked.map(l => byLabel.get(l) || l));
-      draw();
-    }
+    if (b.dataset.all) { const k = b.dataset.all; expanded.has(k) ? expanded.delete(k) : expanded.add(k); draw(); }
+  });
+  body.addEventListener('input', e => {
+    const inp = e.target.closest('.fq'); if (!inp) return;
+    fq[inp.dataset.fq] = inp.value;
+    applyFq(inp.closest('.fsec'));
+  });
+  body.addEventListener('keydown', e => {
+    const inp = e.target.closest('.fq'); if (!inp || e.key !== 'Enter') return;
+    e.preventDefault();   // Enter picks the first match ("teal" ⏎)
+    const first = inp.closest('.fsec').querySelector('.ochip[data-fk]:not(.hidden):not(.on)');
+    if (first) { toggle(first.dataset.fk, first.dataset.v); fq[inp.dataset.fq] = ''; draw(); }
   });
   body.addEventListener('change', e => {
     const row = e.target.closest('.frange'); if (!row) return;
@@ -626,6 +733,7 @@ function route() {
   let m;
   if ((m = h.match(/^item\/(\d+)\/edit$/))) return { name: 'edit', id: +m[1] };
   if ((m = h.match(/^item\/(\d+)$/))) return { name: 'item', id: +m[1] };
+  if (h === 'new') return { name: 'new' };
   return { name: 'list' };
 }
 window.addEventListener('hashchange', render);
@@ -638,15 +746,21 @@ function backToList() {
   if (openedFromList) { openedFromList = false; history.back(); }
   else location.replace('#/');
 }
+// Set by the add form: true once something has been entered.
+let newItemDirty = () => false;
+const leaveNewOk = () => !newItemDirty() || confirm('Leave without saving this new item?');
 $('#backBtn').addEventListener('click', () => {
   const r = route();
+  if (r.name === 'new' && !leaveNewOk()) return;
   if (r.name === 'edit') go('#/item/' + r.id, true); else backToList();
 });
+$('#addBtn').addEventListener('click', () => { openedFromList = true; go('#/new'); });
 $('#doneBtn').addEventListener('click', backToList);
 // Home: from anywhere, back to the main inventory page with search + filters cleared.
 $('#homeBtn').addEventListener('click', () => {
   const r = route();
   if (r.name === 'edit' && !confirm('Leave without saving your changes?')) return;
+  if (r.name === 'new' && !leaveNewOk()) return;
   state.q = ''; state.cat = ''; clearFilters(); state.shown = 60; listScroll = 0;
   $('#q').value = ''; $('#qClear').classList.add('hidden');
   if (r.name === 'list') { renderList(); window.scrollTo(0, 0); return; }
@@ -660,10 +774,12 @@ function render() {
   $('#backBtn').classList.toggle('hidden', inList);
   $('#doneBtn').classList.toggle('hidden', r.name !== 'item');
   $('#who').classList.toggle('hidden', !inList);
+  $('#addBtn').classList.toggle('hidden', !inList || !canEdit());
   if (inList) openedFromList = false;
   if (inList) { $('#title').textContent = 'Inventory'; renderList(); }
   else if (r.name === 'item') renderItem(r.id);
   else if (r.name === 'edit') renderEdit(r.id);
+  else if (r.name === 'new') renderEdit(null);
   window.scrollTo(0, inList ? listScroll : 0);
 }
 
@@ -723,6 +839,14 @@ function renderList() {
     <div class="meta"><span>${res.length.toLocaleString()} item${res.length === 1 ? '' : 's'}</span>
       <span>${pct}% verified</span></div>
     ${activeChipsHtml()}
+    ${(() => { const a = state.q && aliasNote(state.q);
+      return a ? `<div class="dym">“${esc(a.old)}” is now called <button class="dym-b" data-q="${esc(a.cur)}">${esc(a.cur)}</button> — showing those.</div>` : ''; })()}
+    ${(() => { let s2 = !res.length && state.q && didYouMean(state.q);
+      if (s2 && !search(s2, state.cat).length && !relatedFor(s2).length) s2 = null;   // only suggest if it leads somewhere
+      return s2 ? `<div class="dym">Did you mean <button class="dym-b" data-q="${esc(s2)}">${esc(s2)}</button>?</div>` : ''; })()}
+    ${(() => { const rel = state.q ? relatedFor(state.q) : [];
+      return rel.length ? `<div class="related"><span>${res.length ? 'Related:' : 'Try instead:'}</span>${rel.map(([t, n]) =>
+        `<button class="rel-b dym-b2" data-q="${esc(t)}">${esc(t)} <span class="oc">${n}</span></button>`).join('')}</div>` : ''; })()}
     ${state.q || state.cat || activeCount() ? '' : `<div class="progress" title="${verified} of ${total} verified"><div style="width:${pct}%"></div></div><div style="height:12px"></div>`}
     ${res.length ? `<div class="grid">${res.slice(0, state.shown).map(card).join('')}</div>` : `<div class="empty">Nothing matches. ${activeCount() ? 'Try removing a filter.' : 'Try fewer words.'}</div>`}
     ${res.length > state.shown ? `<button class="btn ghost more" id="moreBtn">Show more (${(res.length - state.shown).toLocaleString()})</button>` : ''}`;
@@ -734,6 +858,8 @@ function renderList() {
   }
 }
 $('#view').addEventListener('click', e => {
+  const dy = e.target.closest('.dym-b, .dym-b2');
+  if (dy) { $('#q').value = dy.dataset.q; $('#q').dispatchEvent(new Event('input')); return; }
   const fc = e.target.closest('.fchip');
   if (fc) {
     if (fc.dataset.clearf) clearFilters();
@@ -849,7 +975,7 @@ const REASONS = { sold: 'Sold', donated: 'Donated', trashed: 'Thrown away', brok
 
 function historyText(h) {
   let d = null; try { d = h.detail ? JSON.parse(h.detail) : null; } catch (_) {}
-  const fixed = { verify: 'verified it', photo_add: 'added a photo', photo_replace: 'replaced a photo',
+  const fixed = { create: 'added it', verify: 'verified it', photo_add: 'added a photo', photo_replace: 'replaced a photo',
     photo_delete: 'deleted a photo', photo_main: 'changed the main photo', restore: 'restored it' };
   if (fixed[h.action]) return fixed[h.action];
   if (h.action === 'retire') return 'removed it — ' + (REASONS[d && d.reason] || '') + (d && d.note ? ` (${d.note})` : '');
@@ -1065,12 +1191,16 @@ function fmtDims(it) {
   return parts.length ? parts.join(' × ') : (it.dimensions || '');
 }
 
+/** Edit an item, or add one when id is null. */
 async function renderEdit(id) {
-  if (!canEdit()) { go('#/item/' + id, true); return; }
+  const isNew = id === null;
+  if (!canEdit()) { if (isNew) location.replace('#/'); else go('#/item/' + id, true); return; }
   const v = $('#view');
-  let it = current && current.id === id && !current._offline ? current : null;
+  let it = isNew ? { name: '', category: state.cat || 'prop', qty: 1, tags: [] } : current && current.id === id && !current._offline ? current : null;
   if (!it) { v.innerHTML = '<div class="empty">Loading…</div>'; try { it = await fetchItem(id); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; } }
-  $('#title').textContent = 'Edit item';
+  $('#title').textContent = isNew ? 'Add item' : 'Edit item';
+  const newPhotos = [];                       // add form only: [{ file, url }], uploaded after the item is saved
+  const clientKey = isNew ? randomKey() : null;   // lets a retry return the same item instead of a duplicate
   const isAdmin = me.level === 'admin';
   const opts = catalogOptions();
   const split = s => String(s || '').split(/\s*,\s*/).filter(Boolean);
@@ -1104,6 +1234,10 @@ async function renderEdit(id) {
 
   const draw = () => {
     v.innerHTML = `<form id="editForm" class="ef" autocomplete="off">
+      ${isNew ? `<div class="fld"><span class="fl">Photos</span><div class="pm">
+        ${newPhotos.map((p, i) => `<div class="p"><img src="${p.url}" alt="">${i ? '' : '<span class="main">Main</span>'}
+          <div class="ops"><button type="button" data-rmphoto="${i}">Remove</button></div></div>`).join('')}
+        <button type="button" class="add" data-addphoto="1">＋<br>Add photo</button></div></div>` : ''}
       <div class="fld"><span class="fl">Name</span><input class="ti" name="name" value="${esc(d.name)}" required></div>
       ${isAdmin ? `<div class="fld"><span class="fl">Show on rental</span><label class="tog"><input type="checkbox" id="pubRental" ${d.public_rental ? 'checked' : ''}><span></span></label></div>` : ''}
       <div class="fld"><span class="fl">Type</span><div class="chipset">${inline('category', Object.keys(CAT_LABEL).map(k => [k, CAT_LABEL[k].replace(/s$/, '')]), d.category, true)}</div></div>
@@ -1128,7 +1262,7 @@ async function renderEdit(id) {
       <div class="fld"><span class="fl">Replacement cost</span><input class="ti money" name="replacement_cost" inputmode="decimal" value="${esc(d.replacement_cost)}" placeholder="$"></div>
       ${isAdmin ? `<div class="fld"><span class="fl">Rental price</span><input class="ti money" name="rental_price" inputmode="decimal" value="${esc(d.rental_price)}" placeholder="$"></div>` : ''}
       <div class="fld"><span class="fl">Notes</span><textarea class="ti" name="notes" rows="3">${esc(d.notes)}</textarea></div>
-      <div class="actions sticky"><button class="btn" type="submit" style="flex:1">Save</button>
+      <div class="actions sticky"><button class="btn" type="submit" style="flex:1">${isNew ? 'Add item' : 'Save'}</button>
         <button class="btn ghost" type="button" id="cancelEdit">Cancel</button></div>
     </form>`;
     wire();
@@ -1152,7 +1286,16 @@ async function renderEdit(id) {
     f.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b || b.type === 'submit') return;
       capture();
-      if (b.id === 'cancelEdit') { go('#/item/' + id, true); return; }
+      if (b.id === 'cancelEdit') {
+        if (!isNew) go('#/item/' + id, true); else if (leaveNewOk()) backToList();
+        return;
+      }
+      if (b.dataset.addphoto) {
+        const file = await pickPhoto();
+        if (file) { const small = await shrink(file); capture(); newPhotos.push({ file: small, url: URL.createObjectURL(small) }); draw(); }
+        return;
+      }
+      if (b.dataset.rmphoto) { const [p] = newPhotos.splice(+b.dataset.rmphoto, 1); URL.revokeObjectURL(p.url); draw(); return; }
       if (b.dataset.rm === 'origin_show') { d.origin_show = ''; draw(); return; }
       if (b.dataset.rm) { setField(b.dataset.rm, getField(b.dataset.rm).filter(x => x !== b.dataset.v)); draw(); return; }
       if (b.dataset.pick === 'origin_show') {
@@ -1202,6 +1345,7 @@ async function renderEdit(id) {
       };
       if (isAdmin) { body.rental_price = d.rental_price; body.public_rental = d.public_rental; }
       const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      if (isNew) { await saveNew({ ...body, client_key: clientKey }, btn); return; }
       try {
         const saved = await write('POST', '/items/' + id, body, `Edit "${body.name}"`);
         if (saved) { current = saved; toast('Saved.'); loadCatalog(); }
@@ -1210,7 +1354,40 @@ async function renderEdit(id) {
     };
   }
 
+  async function saveNew(body, btn) {
+    let saved;
+    try {
+      // Photos can't wait on the phone, so an add with photos needs signal now.
+      saved = newPhotos.length ? await api('POST', '/items', body)
+                               : await write('POST', '/items', body, `Add "${body.name}"`);
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.status === 0 ? 'No signal. Your entry is still here: try again when you have signal, or remove the photos to save it for later.' : err.message);
+      return;
+    }
+    newItemDirty = () => false;
+    if (!saved) { backToList(); return; }       // queued: it appears in the list once it syncs
+    current = saved;
+    let failed = 0;
+    for (const [i, p] of newPhotos.entries()) {
+      btn.textContent = `Uploading photo ${i + 1} of ${newPhotos.length}…`;
+      try { current = await upload(`/items/${saved.id}/photos`, { photo: p.file }); }
+      catch (_) { failed++; }
+      URL.revokeObjectURL(p.url);
+    }
+    toast(failed ? `Item added, but ${failed} photo${failed > 1 ? 's' : ''} didn't upload. Add ${failed > 1 ? 'them' : 'it'} again from the Photos box.` : 'Item added.');
+    loadCatalog();
+    if (route().name === 'new') go('#/item/' + saved.id, true);
+  }
+
+  newItemDirty = () => isNew && route().name === 'new' &&
+    (newPhotos.length > 0 || !!($('#editForm') && $('#editForm').elements.name.value.trim()));
   draw();
+}
+
+/** Random id; works on plain-http previews too, where crypto.randomUUID doesn't. */
+function randomKey() {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 /* =========================================================================

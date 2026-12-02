@@ -30,7 +30,7 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 const TLT_INV_NS          = 'inventory/v1';
-const TLT_INV_DB_VERSION  = '2';
+const TLT_INV_DB_VERSION  = '3';
 const TLT_INV_SESSION_TTL = 30 * DAY_IN_SECONDS;
 
 // Admins by full name as it appears on the Callboard Theatre tab (case-insensitive).
@@ -58,6 +58,7 @@ function tlt_inv_install() {
     $sql[] = "CREATE TABLE {$t('items')} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   airtable_id varchar(20) DEFAULT NULL,
+  client_key varchar(40) DEFAULT NULL,
   source_base varchar(30) DEFAULT NULL,
   name varchar(255) NOT NULL DEFAULT '',
   category varchar(20) NOT NULL DEFAULT 'prop',
@@ -97,10 +98,19 @@ function tlt_inv_install() {
   updated_by varchar(120) DEFAULT NULL,
   PRIMARY KEY  (id),
   UNIQUE KEY airtable_id (airtable_id),
+  UNIQUE KEY client_key (client_key),
   KEY category (category),
   KEY location_id (location_id),
   KEY status (status),
   KEY updated_at (updated_at)
+) $c;";
+
+    // Imported items permanently deleted in the app, so a re-import doesn't revive them.
+    $sql[] = "CREATE TABLE {$t('tombstones')} (
+  airtable_id varchar(20) NOT NULL,
+  deleted_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_by varchar(120) DEFAULT NULL,
+  PRIMARY KEY  (airtable_id)
 ) $c;";
 
     $sql[] = "CREATE TABLE {$t('photos')} (
@@ -577,7 +587,7 @@ function tlt_inv_ep_catalog( WP_REST_Request $req ) {
 
     $v = $wpdb->get_var( "SELECT CONCAT(COUNT(*), '-', COALESCE(MAX(updated_at),'')) FROM $items" )
        . '-' . $wpdb->get_var( "SELECT COUNT(*) FROM $photos" )
-       . '-f3';   // bump when the row shape changes so phones re-download
+       . '-f3-' . substr( md5( (string) get_option( 'tlt_inv_aliases', '' ) ), 0, 6 );   // bump on row-shape or alias changes
     if ( $req->get_param( 'v' ) === $v ) return tlt_inv_ok( [ 'v' => $v, 'unchanged' => true ] );
 
     $rows = $wpdb->get_results(
@@ -618,6 +628,8 @@ function tlt_inv_ep_catalog( WP_REST_Request $req ) {
         'photoBase' => tlt_inv_photo_base()['url'],
         'locations' => $locs,
         'items'     => $out,
+        // Old/alternate names → current value, e.g. "cheetah print" → "Animal print".
+        'aliases'   => (object) ( json_decode( (string) get_option( 'tlt_inv_aliases', '{}' ), true ) ?: [] ),
     ] );
 }
 
@@ -685,6 +697,50 @@ function tlt_inv_editable_fields() {
             return wp_json_encode( $clean );
         },
     ];
+}
+
+/**
+ * POST /items: add a new item.
+ * `client_key` (random, made once per form) makes retries safe: if the phone
+ * lost the reply and sends again, the same item comes back instead of a copy.
+ */
+function tlt_inv_ep_item_create( WP_REST_Request $req ) {
+    global $wpdb;
+    $user  = tlt_inv_current_user( $req );
+    $items = tlt_inv_table( 'items' );
+    $in    = (array) $req->get_json_params();
+    $reply = fn( $id ) => tlt_inv_ok( tlt_inv_get_item( (int) $id ) + [ 'photoBase' => tlt_inv_photo_base()['url'] ] );
+
+    $key = (string) ( $in['client_key'] ?? '' );
+    if ( ! preg_match( '/^[A-Za-z0-9-]{16,40}$/', $key ) ) $key = null;
+    $by_key = fn() => $key ? $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $items WHERE client_key = %s", $key ) ) : null;
+    if ( $dup = $by_key() ) return $reply( $dup );
+
+    $row = [];
+    foreach ( tlt_inv_editable_fields() as $k => $san ) {
+        if ( array_key_exists( $k, $in ) ) $row[ $k ] = $san( $in[ $k ] );
+    }
+    $row['name'] = trim( (string) ( $row['name'] ?? '' ) );
+    if ( $row['name'] === '' ) return new WP_Error( 'no_name', 'Give the item a name.', [ 'status' => 400 ] );
+    // Only admins set rental prices / public flag.
+    if ( $user['level'] !== 'admin' ) unset( $row['rental_price'], $row['public_rental'] );
+
+    $now = tlt_inv_now();
+    // Whoever adds it has it in hand, so it starts out verified.
+    $ok = $wpdb->insert( $items, $row + [
+        'client_key'   => $key,
+        'created_at'   => $now, 'created_by'   => $user['name'],
+        'updated_at'   => $now, 'updated_by'   => $user['name'],
+        'verified_at'  => $now, 'verified_by'  => $user['name'],
+        'last_seen_at' => $now, 'last_seen_by' => $user['name'],
+    ] );
+    if ( ! $ok ) {
+        if ( $dup = $by_key() ) return $reply( $dup );   // the same add arrived twice at once
+        return new WP_Error( 'save_failed', "Couldn't save that item. Try shortening the longest field.", [ 'status' => 500 ] );
+    }
+    $id = (int) $wpdb->insert_id;
+    tlt_inv_log( $user['name'], 'create', $id );
+    return $reply( $id );
 }
 
 function tlt_inv_ep_item_update( WP_REST_Request $req ) {
@@ -773,10 +829,15 @@ function tlt_inv_ep_item_remove( WP_REST_Request $req ) {
     if ( ! isset( TLT_INV_RETIRE_REASONS[ $reason ] ) ) {
         return new WP_Error( 'bad_reason', 'Pick a reason.', [ 'status' => 400 ] );
     }
-    $item = $wpdb->get_row( $wpdb->prepare( "SELECT id, name FROM " . tlt_inv_table( 'items' ) . " WHERE id = %d", $id ) );
+    $item = $wpdb->get_row( $wpdb->prepare( "SELECT id, name, airtable_id FROM " . tlt_inv_table( 'items' ) . " WHERE id = %d", $id ) );
     if ( ! $item ) return new WP_Error( 'not_found', 'Item not found.', [ 'status' => 404 ] );
 
     if ( $reason === 'mistake' ) {
+        if ( $item->airtable_id ) {
+            $wpdb->replace( tlt_inv_table( 'tombstones' ), [
+                'airtable_id' => $item->airtable_id, 'deleted_at' => tlt_inv_now(), 'deleted_by' => $user['name'],
+            ] );
+        }
         foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT id FROM " . tlt_inv_table( 'photos' ) . " WHERE item_id = %d", $id ) ) as $pid ) {
             tlt_inv_delete_photo_row( (int) $pid );
         }
@@ -947,6 +1008,9 @@ add_action( 'rest_api_init', function () {
     ] );
     register_rest_route( $ns, '/stats', [
         'methods' => 'GET', 'callback' => 'tlt_inv_ep_stats', 'permission_callback' => tlt_inv_need( 'volunteer' ),
+    ] );
+    register_rest_route( $ns, '/items', [
+        'methods' => 'POST', 'callback' => 'tlt_inv_ep_item_create', 'permission_callback' => tlt_inv_need( 'editor' ),
     ] );
     register_rest_route( $ns, '/items/(?P<id>\d+)', [
         [ 'methods' => 'GET',  'callback' => 'tlt_inv_ep_item',        'permission_callback' => tlt_inv_need( 'volunteer' ) ],
