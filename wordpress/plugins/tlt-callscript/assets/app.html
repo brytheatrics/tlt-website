@@ -1,0 +1,3977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CallScript</title>
+<!-- CALLSCRIPT_CONFIG -->
+<style>
+  :root {
+    --bg: #1f1f1f;
+    --panel: #2a2a2a;
+    --border: #3a3a3a;
+    --text: #eaeaea;
+    --muted: #9a9a9a;
+    --accent: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+  #toolbar {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  #toolbar button, #toolbar label.btn {
+    background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 13px;
+  }
+  #toolbar button:hover, #toolbar label.btn:hover { background: #4a4a4a; }
+  #toolbar button.primary { background: var(--accent); border-color: var(--accent); }
+  #toolbar button.primary:hover { background: #b91c1c; }
+  #toolbar input[type="file"] { display: none; }
+  #depts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  #deptsLabel { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; margin-left: auto; }
+  .dept-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+    background: #333; border-radius: 3px; font-size: 12px;
+    cursor: pointer; user-select: none;
+    border: 2px solid transparent; box-shadow: inset 0 0 0 1px #444;
+  }
+  .dept-chip:hover { background: #3f3f3f; }
+  .dept-chip.active {
+    border-color: var(--chip-color, #dc2626);
+    background: #2a2a2a;
+    box-shadow: 0 0 0 1px var(--chip-color, #dc2626), 0 0 8px rgba(255,255,255,0.05);
+  }
+  .dept-chip.off { opacity: 0.35; }
+  .dept-chip.off .name { text-decoration: line-through; }
+  .dept-chip .dot { width: 10px; height: 10px; border-radius: 2px; }
+  .dept-chip .rm { cursor: pointer; color: var(--muted); padding: 0 2px; }
+  .dept-chip .rm:hover { color: #f87171; }
+  .gutter .anchor-hit { cursor: grab; touch-action: none; }
+  .gutter .anchor-hit:active { cursor: grabbing; }
+  .gutter .block-rect, .gutter .block-handle { touch-action: none; }
+  /* prevent browser from stealing touch drags on the page area when we're dragging */
+  .page-wrap.drag-active { touch-action: none; }
+  .tag .cell.empty { color: #b3b3b3; font-style: italic; }
+
+  #status { padding: 24px 16px; color: var(--muted); }
+  #cueCount { color: var(--muted); font-size: 12px; }
+
+  #pages { padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+  .page-wrap {
+    position: relative; background: white;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    display: none;
+  }
+  .page-wrap.active { display: block; }
+  .page-canvas { display: block; user-select: none; }
+  .page-skeleton {
+    position: absolute; inset: 0; background: #f4f4f4;
+    display: flex; align-items: center; justify-content: center;
+    color: #999; font-size: 12px;
+    background-image: linear-gradient(90deg, #f4f4f4 0%, #ebebeb 50%, #f4f4f4 100%);
+    background-size: 400% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  @keyframes shimmer { 0% { background-position: 100% 0 } 100% { background-position: -100% 0 } }
+  .gutter { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
+  .gutter .tag, .gutter .anchor-hit { pointer-events: auto; }
+  .page-num {
+    position: absolute; top: -22px; left: 0; color: var(--muted);
+    font-size: 12px; display: flex; gap: 10px;
+  }
+  .page-num .cnt { color: #6a6a6a; }
+
+  .tag {
+    display: flex; align-items: stretch;
+    height: 28px; background: white; border: 1px solid #d4d4d4;
+    border-radius: 3px; overflow: hidden; cursor: pointer;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 11px; color: #111;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+  .tag:hover { border-color: #666; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+  .tag .bar { width: 5px; background: var(--dept-color); flex: 0 0 auto; }
+  .tag .cell { padding: 0 8px; display: flex; align-items: center; border-right: 1px solid #e5e5e5; }
+  .tag .cell:last-child { border-right: none; flex: 1; min-width: 0; }
+  .tag .dept { font-weight: 700; color: var(--dept-color); letter-spacing: 0.03em; }
+  .tag .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag.selected { outline: 2px solid #6366f1; outline-offset: 1px; box-shadow: 0 0 8px rgba(99,102,241,0.55); }
+  .tag.non-sm { height: 22px; font-size: 10px; }
+  .tag.non-sm .bar { width: 4px; }
+  .tag.non-sm .cell { padding: 0 6px; }
+
+  #scriptSelBar {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    z-index: 95; display: flex; align-items: center; gap: 10px;
+    padding: 8px 14px; background: #2f2f3d; border: 1px solid #3f3f55;
+    border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    font-size: 13px;
+  }
+  #scriptSelBar[hidden] { display: none; }
+  #scriptSelBar .count { color: #a5b4fc; font-weight: 600; }
+  #scriptSelBar input[type="text"] {
+    background: #1f1f1f; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 4px 8px; border-radius: 3px; font-size: 13px; width: 90px;
+  }
+  #scriptSelBar button {
+    background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 5px 10px; border-radius: 3px; cursor: pointer; font-size: 12px;
+  }
+  #scriptSelBar button:hover { background: #4a4a4a; }
+  #scriptSelBar button.primary { background: #6366f1; border-color: #6366f1; }
+  #scriptSelBar button.primary:hover { background: #4f46e5; }
+  #scriptSelBar button.danger { background: #7f1d1d; border-color: #991b1b; }
+  #scriptSelBar button.danger:hover { background: #991b1b; }
+
+  /* modal shell */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .backdrop[hidden] { display: none; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; padding: 20px; min-width: 360px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  .modal h3 { margin: 0 0 14px 0; font-size: 15px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
+  .modal input, .modal select {
+    width: 100%; padding: 6px 8px; background: #1f1f1f;
+    border: 1px solid #4a4a4a; color: var(--text); border-radius: 3px; font-size: 13px;
+  }
+  .modal .row { display: flex; gap: 8px; }
+  .modal .row > * { flex: 1; }
+  .modal .actions { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; flex-wrap: wrap; }
+  .modal button {
+    padding: 6px 14px; border-radius: 3px; cursor: pointer;
+    background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a; font-size: 13px;
+  }
+  .modal button.primary { background: var(--accent); border-color: var(--accent); }
+  .modal button.danger { background: #7f1d1d; border-color: #991b1b; margin-right: auto; }
+
+  /* cue-modal snap indicator */
+  .snap-hint { color: #34d399; font-size: 11px; margin-top: 6px; min-height: 1em; }
+
+  #cueModal .backdrop-x { z-index: 200; }
+  #deptModal .backdrop-x { z-index: 300; }
+
+  /* bottom-right page nav */
+  #pageNav {
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 6px;
+    background: #1f1f1f; border: 1px solid #444; border-radius: 4px;
+    z-index: 1;
+  }
+  /* when admin cluster is visible, drop pageNav into the flex flow so it
+     doesn't sit on top of other buttons */
+  body.show-admin #pageNav {
+    position: static;
+    transform: none;
+    left: auto; top: auto;
+  }
+  /* Same on narrow screens (phones / iPad portrait) — the absolute-centered
+     pageNav overlaps the wrapped dept-chip row otherwise. */
+  @media (max-width: 900px) {
+    #pageNav {
+      position: static;
+      transform: none;
+      left: auto; top: auto;
+    }
+    /* Give the depts row its own line below other toolbar items on very narrow layouts. */
+    #depts { width: 100%; }
+    #deptsLabel { margin-left: 0; }
+  }
+  #pageNav[hidden] { display: none; }
+  #pageNav button {
+    background: transparent; color: var(--text); border: 1px solid #4a4a4a;
+    width: 26px; height: 26px; border-radius: 3px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+  #pageNav button:hover { background: #3a3a3a; }
+  #pageNav input {
+    width: 40px; padding: 3px 4px; background: #1f1f1f; color: var(--text);
+    border: 1px solid #4a4a4a; border-radius: 3px; text-align: center; font-size: 12px;
+  }
+  #pageNav .of { color: var(--muted); font-size: 12px; }
+  #pageNav .lbl { color: var(--muted); font-size: 11px; margin-right: 4px; }
+  #pageNav .sep { width: 1px; height: 20px; background: #4a4a4a; margin: 0 4px; }
+  #pageNav #zoomLabelBtn { width: auto; padding: 3px 8px; font-size: 12px; min-width: 48px; }
+
+  .hint { color: var(--muted); font-size: 12px; }
+
+  #blockBtn.active { background: #16a34a; border-color: #16a34a; }
+  #autoNumBtn.active { background: #dc2626; border-color: #dc2626; }
+  /* "Not in QLab yet" indicator on tags */
+  .tag .unprog-dot {
+    display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: #f59e0b; margin-right: 5px; flex: 0 0 auto;
+  }
+  .tag.non-sm .unprog-dot { width: 5px; height: 5px; margin-right: 3px; }
+  /* Row indicator in the cue list */
+  #clistTable td.clist-prog { text-align: center; width: 42px; }
+  #clistTable td.clist-prog .pill {
+    display: inline-block; padding: 1px 6px; font-size: 10px; font-weight: 700;
+    border-radius: 8px; letter-spacing: 0.03em; cursor: pointer;
+  }
+  #clistTable td.clist-prog .pill.new { background: #78350f; color: #fbbf24; }
+  #clistTable td.clist-prog .pill.done { background: #14532d; color: #86efac; }
+  #clistTable td.clist-prog .pill:hover { filter: brightness(1.2); }
+  #adminToggleBtn { padding: 4px 10px; font-size: 16px; line-height: 1; }
+  #adminToggleBtn.active { background: #6366f1; border-color: #6366f1; }
+  body:not(.show-admin) .admin-only { display: none !important; }
+
+  /* Shows landing page */
+  #showsPage {
+    max-width: 900px; margin: 0 auto; padding: 40px 24px;
+  }
+  #showsPage .shows-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 24px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  #showsPage h1 { margin: 0; font-size: 28px; font-weight: 600; }
+  #showsPage .brand { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+
+  /* Password gate */
+  #passwordGate {
+    position: fixed; inset: 0; z-index: 1000; background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #passwordGate[hidden] { display: none; }
+  #passwordGate form {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 32px 40px; min-width: 320px; text-align: center;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  }
+  #passwordGate h1 {
+    margin: 0 0 6px 0; font-size: 28px; font-weight: 700;
+  }
+  #passwordGate .brand-sub { color: var(--muted); font-size: 12px; margin-bottom: 24px; letter-spacing: 0.05em; }
+  #passwordGate label {
+    display: block; text-align: left; font-size: 12px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;
+  }
+  #passwordGate input {
+    width: 100%; padding: 10px 12px; font-size: 16px;
+    background: #1f1f1f; color: var(--text); border: 1px solid #4a4a4a; border-radius: 4px;
+  }
+  #passwordGate button {
+    margin-top: 16px; width: 100%; padding: 10px; font-size: 14px; font-weight: 600;
+    background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 4px; cursor: pointer;
+  }
+  #passwordGate button:hover { background: #b91c1c; }
+  #passwordError {
+    color: #f87171; font-size: 12px; margin-top: 10px; min-height: 1em;
+  }
+  #showsPage .shows-header button {
+    background: var(--accent); color: #fff; border: 1px solid var(--accent);
+    padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: 600;
+  }
+  #showsPage .shows-header button:hover { background: #b91c1c; }
+  #showsList { display: flex; flex-direction: column; gap: 10px; }
+  #showsList .show-card {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 18px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; cursor: pointer; transition: border-color 120ms;
+  }
+  #showsList .show-card:hover { border-color: #6366f1; background: #303040; }
+  #showsList .show-info { flex: 1; min-width: 0; }
+  #showsList .show-name { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  #showsList .show-meta { color: var(--muted); font-size: 12px; }
+  #showsList .show-actions { display: flex; gap: 6px; }
+  #showsList .show-actions button {
+    background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 6px 12px; border-radius: 3px; cursor: pointer; font-size: 12px;
+  }
+  #showsList .show-actions button:hover { background: #4a4a4a; }
+  #showsList .show-actions button.danger { background: transparent; color: #f87171; border-color: #7f1d1d; }
+  #showsList .show-actions button.danger:hover { background: #7f1d1d; color: #fff; }
+  #showsEmpty {
+    padding: 60px 20px; text-align: center; color: var(--muted); font-size: 14px;
+    background: var(--panel); border: 1px dashed var(--border); border-radius: 6px;
+  }
+  #homeBtn { padding: 4px 10px; }
+  #darkBtn.active { background: #6366f1; border-color: #6366f1; }
+
+  /* Hotkey badge on the dept chip */
+  .dept-chip .hk {
+    display: inline-block; min-width: 14px; text-align: center;
+    padding: 1px 5px; border-radius: 3px;
+    background: #1f1f1f; color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px; font-weight: 700; letter-spacing: 0;
+    border: 1px solid #444;
+  }
+  .dept-chip.active .hk { color: var(--text); border-color: currentColor; }
+
+  /* Version history rows */
+  #historyList .hrow {
+    display: grid; grid-template-columns: 1fr auto auto; align-items: center;
+    gap: 12px; padding: 8px 12px; border-bottom: 1px solid #333;
+  }
+  #historyList .hrow:last-child { border-bottom: none; }
+  #historyList .hrow:hover { background: #262626; }
+  #historyList .hrow.current { background: #2a2a3a; }
+  #historyList .htime { font-size: 13px; }
+  #historyList .habs { color: var(--muted); font-size: 11px; }
+  #historyList .hmeta { color: var(--muted); font-size: 12px; text-align: right; }
+  #historyList .hrestore {
+    background: var(--accent); color: #fff; border: 1px solid var(--accent);
+    padding: 4px 10px; border-radius: 3px; cursor: pointer; font-size: 12px;
+  }
+  #historyList .hrestore:hover { background: #b91c1c; }
+  #historyList .hrestore[disabled] { opacity: 0.4; cursor: default; }
+  #historyList .hempty { padding: 20px; color: var(--muted); font-style: italic; text-align: center; }
+  #historyList .hloading { padding: 20px; color: var(--muted); text-align: center; }
+  /* Bug list rows */
+  #bugsList .brow { padding: 10px 12px; border-bottom: 1px solid #333; display: grid; grid-template-columns: 1fr auto; gap: 12px; }
+  #bugsList .brow:last-child { border-bottom: none; }
+  #bugsList .bmsg { white-space: pre-wrap; word-break: break-word; font-size: 13px; color: var(--text); }
+  #bugsList .bmeta { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  #bugsList .bdel {
+    background: transparent; color: var(--muted); border: 1px solid #4a4a4a;
+    padding: 4px 10px; border-radius: 3px; cursor: pointer; font-size: 12px; align-self: start;
+  }
+  #bugsList .bdel:hover { color: #f87171; border-color: #7f1d1d; }
+  #bugsList .bempty, #bugsList .bloading { padding: 20px; color: var(--muted); font-style: italic; text-align: center; }
+  #smOnlyBtn.active { background: #dc2626; border-color: #dc2626; }
+  #toolbar button.danger { background: #7f1d1d; border-color: #991b1b; }
+  #toolbar button.danger:hover { background: #991b1b; }
+  #toolbar button:disabled { opacity: 0.4; cursor: not-allowed; }
+  #toolbar .divider { width: 1px; height: 22px; background: #444; margin: 0 4px; }
+  body.dark-pages .page-wrap { background: #000; }
+  body.dark-pages .page-canvas { filter: invert(1) hue-rotate(180deg); }
+  body.dark-pages .gutter .block-rect { fill: #000000; }
+  body.dark-pages .page-skeleton { background: #333; color: #888; background-image: linear-gradient(90deg, #333 0%, #3a3a3a 50%, #333 100%); background-size: 400% 100%; animation: shimmer 1.4s linear infinite; }
+  body.dark-pages .tag { background: #1f1f1f; color: #eaeaea; border-color: #555; }
+  body.dark-pages .tag .cell { border-right-color: #444; }
+  body.dark-pages .tag .cell.empty { color: #777; }
+
+  /* bookmarks sidebar */
+  #sidebar {
+    position: fixed; left: 0; width: 260px; z-index: 60;
+    background: #252525; border-right: 1px solid #3a3a3a;
+    display: flex; flex-direction: column;
+    box-shadow: 2px 0 6px rgba(0,0,0,0.3);
+  }
+  #sidebar[hidden] { display: none; }
+  #sidebar .sb-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border-bottom: 1px solid #3a3a3a;
+  }
+  #sidebar .sb-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  #sidebar .sb-add {
+    background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 4px 8px; border-radius: 3px; cursor: pointer; font-size: 12px;
+  }
+  #sidebar .sb-add:hover { background: #4a4a4a; }
+  #sidebar .sb-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+  #sidebar .sb-empty { padding: 20px 14px; color: var(--muted); font-size: 12px; font-style: italic; }
+  #sidebar .bm-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; cursor: pointer; border-left: 3px solid transparent;
+    font-size: 13px;
+  }
+  #sidebar .bm-row:hover { background: #2f2f2f; }
+  #sidebar .bm-row.current { background: #333; border-left-color: var(--accent); }
+  #sidebar .bm-row .bm-page {
+    display: inline-block; min-width: 30px; text-align: center;
+    background: #3a3a3a; color: var(--muted); border-radius: 3px;
+    padding: 1px 6px; font-size: 11px; font-weight: 600;
+  }
+  #sidebar .bm-row .bm-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sidebar .bm-row .bm-x {
+    opacity: 0; color: var(--muted); cursor: pointer; padding: 0 4px;
+    font-size: 14px; line-height: 1;
+  }
+  #sidebar .bm-row:hover .bm-x { opacity: 1; }
+  #sidebar .bm-row .bm-x:hover { color: #f87171; }
+  body.has-sidebar #pages { padding-left: 284px; }
+  #sidebarBtn.active { background: #3b82f6; border-color: #3b82f6; }
+  /* On narrow screens (phone / iPad portrait) the sidebar overlays the page
+     instead of pushing it, so the script stays readable. Tap outside to close. */
+  @media (max-width: 900px) {
+    body.has-sidebar #pages { padding-left: 0; }
+    #sidebar { width: min(80vw, 320px); box-shadow: 4px 0 16px rgba(0,0,0,0.6); }
+  }
+  /* Bigger tap targets on touch devices. */
+  @media (hover: none) and (pointer: coarse) {
+    #toolbar button, #toolbar label.btn { min-height: 34px; padding: 6px 14px; }
+    #pageNav button, #pageNav input { min-height: 30px; }
+    .dept-chip { padding: 6px 10px; }
+  }
+
+  /* cue list overlay */
+  #cueListOverlay {
+    position: fixed; inset: 0; background: #1f1f1f; z-index: 500;
+    display: flex; flex-direction: column;
+  }
+  #cueListOverlay[hidden] { display: none; }
+  .clist-header {
+    display: flex; align-items: center; gap: 16px; padding: 12px 20px;
+    border-bottom: 1px solid #3a3a3a; background: #2a2a2a; flex-wrap: wrap;
+  }
+  .clist-title { font-size: 18px; font-weight: 600; }
+  .clist-count { color: var(--muted); font-size: 12px; }
+  .clist-layers { display: flex; gap: 12px; margin-left: 12px; align-items: center; flex-wrap: wrap; }
+  .clist-layers .lyr {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    padding: 4px 8px; background: #333; border-radius: 3px; user-select: none;
+  }
+  .clist-layers .lyr .dot { width: 12px; height: 12px; border-radius: 2px; }
+  .clist-layers .lyr input { accent-color: currentColor; }
+  .clist-layers .lyr.off { opacity: 0.4; }
+  .clist-header .spacer { flex: 1; }
+  .clist-header button {
+    background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 13px;
+  }
+  .clist-header button:hover { background: #4a4a4a; }
+  .clist-header #clistCloseBtn { font-size: 20px; line-height: 1; padding: 2px 10px; }
+  .clist-header .primary { background: var(--accent); border-color: var(--accent); }
+  .clist-header .primary:hover { background: #b91c1c; }
+  .clist-body { flex: 1; overflow: auto; padding: 16px 20px 40px; }
+  #clistTable {
+    border-collapse: separate; border-spacing: 0;
+    width: 100%; max-width: 1100px; margin: 0 auto; background: #262626;
+    border: 1px solid #3a3a3a;
+  }
+  #clistTable th, #clistTable td {
+    padding: 4px 8px; border-bottom: 1px solid #333;
+    font-size: 13px; vertical-align: middle;
+  }
+  #clistTable thead th {
+    background: #333; color: var(--text); text-align: center;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
+    position: sticky; top: 0; z-index: 2;
+  }
+  #clistTable td.clist-sel, #clistTable th.clist-sel { text-align: center; width: 34px; padding: 4px 2px; }
+  #clistTable input.row-sel, #clistTable #clistSelectAll { width: 16px; height: 16px; cursor: pointer; }
+  #clistTable td.clist-del { text-align: center; width: 32px; padding: 4px 2px; }
+  #clistTable td.clist-del button {
+    background: transparent; border: none; color: var(--muted); cursor: pointer;
+    font-size: 15px; padding: 2px 6px; border-radius: 3px;
+  }
+  #clistTable td.clist-del button:hover { color: #f87171; background: #2a2a2a; }
+  #clistTable td.clist-page { text-align: center; width: 60px; color: var(--muted); font-weight: 600; }
+  #clistTable td.clist-page.clickable { cursor: pointer; color: #93c5fd; text-decoration: underline; text-underline-offset: 2px; }
+  #clistTable td.clist-page.clickable:hover { color: #dbeafe; background: #2a2a2a; }
+  #clistTable td.clist-layer { width: 130px; padding: 0; }
+  #clistTable td.clist-layer .wrap { display: flex; align-items: stretch; height: 30px; }
+  #clistTable td.clist-layer .bar { width: 6px; flex: 0 0 auto; }
+  #clistTable td.clist-layer select {
+    flex: 1; background: #2a2a2a; color: var(--text); border: none;
+    padding: 4px 8px; font-size: 13px; font-weight: 700;
+  }
+  #clistTable td.clist-cue { width: 90px; }
+  #clistTable td.clist-cue input { width: 100%; }
+  #clistTable td.clist-label input { width: 100%; }
+  #clistTable input, #clistTable select {
+    background: #2a2a2a; color: var(--text); border: 1px solid #3a3a3a;
+    padding: 4px 6px; font-size: 13px; border-radius: 3px;
+    font-family: inherit;
+  }
+  #clistTable input:focus, #clistTable select:focus { outline: 1px solid #6366f1; border-color: #6366f1; }
+  #clistTable td.clist-work { width: 260px; padding: 4px 6px; }
+  #clistTable td.clist-work .wn-wrap { display: flex; align-items: center; gap: 4px; }
+  #clistTable td.clist-work input { flex: 1; }
+  #clistTable td.clist-work .wn-x {
+    background: transparent; color: var(--muted); border: none; cursor: pointer;
+    font-size: 14px; padding: 2px 8px; border-radius: 3px; line-height: 1;
+  }
+  #clistTable td.clist-work .wn-x:hover { color: #f87171; background: #2a2a2a; }
+  #clistTable td.clist-work .wn-x[hidden] { visibility: hidden; }
+  #clistTable tr:hover td { background: #2c2c2c; }
+  #clistEmpty { text-align: center; color: var(--muted); padding: 60px; font-style: italic; }
+  #clistSelBar {
+    position: sticky; top: 0; z-index: 3;
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 12px; background: #2f2f3d; border: 1px solid #3f3f55; border-radius: 4px;
+    margin: 0 auto 12px; max-width: 1100px;
+    font-size: 13px;
+  }
+  #clistSelBar[hidden] { display: none; }
+  #clistSelBar .count { color: #a5b4fc; font-weight: 600; }
+  #clistSelBar input[type="text"] {
+    background: #1f1f1f; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 4px 8px; border-radius: 3px; font-size: 13px; width: 100px;
+  }
+  #clistSelBar button {
+    background: #3a3a3a; color: var(--text); border: 1px solid #4a4a4a;
+    padding: 5px 10px; border-radius: 3px; cursor: pointer; font-size: 12px;
+  }
+  #clistSelBar button:hover { background: #4a4a4a; }
+  #clistSelBar button.primary { background: #6366f1; border-color: #6366f1; }
+  #clistSelBar button.primary:hover { background: #4f46e5; }
+  #clistSelBar button.danger { background: #7f1d1d; border-color: #991b1b; }
+  #clistSelBar button.danger:hover { background: #991b1b; }
+  #clistSelBar .spacer { flex: 1; }
+  .block-mode .page-wrap { cursor: crosshair; }
+  .gutter .block-rect { pointer-events: auto; fill: #ffffff; stroke: none; }
+  .block-mode .gutter .block-rect { cursor: move; stroke: #16a34a; stroke-width: 1; stroke-dasharray: 3 3; }
+  .block-mode .gutter .block-rect:hover { fill: #fafafa; }
+  .gutter .draft-rect { fill: rgba(255,255,255,0.9); stroke: #16a34a; stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+  .gutter .block-handle { fill: #ffffff; stroke: #16a34a; stroke-width: 1; pointer-events: auto; }
+  .gutter .block-handle:hover { fill: #16a34a; }
+</style>
+</head>
+<body>
+
+<div id="passwordGate" hidden>
+  <form id="passwordForm">
+    <h1>CallScript</h1>
+    <div class="brand-sub">Tacoma Little Theatre</div>
+    <label for="passwordInput">Password</label>
+    <input type="password" id="passwordInput" autocomplete="current-password">
+    <button type="submit">Enter</button>
+    <div id="passwordError"></div>
+  </form>
+</div>
+
+<div id="showsPage" hidden>
+  <div class="shows-header">
+    <div>
+      <div class="brand">Tacoma Little Theatre</div>
+      <h1>CallScript <span id="adminBadge" hidden style="background:#7c2d12; color:#fed7aa; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:700; letter-spacing:0.05em; margin-left:10px; vertical-align: middle;">ADMIN</span></h1>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <input type="file" id="showUploadInput" accept="application/pdf" hidden>
+      <button id="uploadNewBtn">+ Upload Script</button>
+      <button id="reportBugBtnHome" style="background:#3a3a3a; color:var(--text); border:1px solid #4a4a4a; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:13px;">🐞 Report bug</button>
+      <button id="viewBugsBtn" hidden style="background:#7c2d12; color:#fed7aa; border:1px solid #9a3412; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:13px;">Bugs (<span id="bugCount">0</span>)</button>
+      <button id="logoutBtn" style="background:#3a3a3a; color:var(--text); border:1px solid #4a4a4a; padding:8px 14px; border-radius:4px; cursor:pointer; font-size:13px;">Sign out</button>
+    </div>
+  </div>
+  <div id="showsList"></div>
+  <div id="showsEmpty" hidden>No scripts yet. Click <b>+ Upload Script</b> to get started.</div>
+</div>
+
+<div id="editorContainer" hidden>
+
+<div id="toolbar">
+  <button id="homeBtn" title="Back to scripts library">◄</button>
+  <button id="adminToggleBtn" title="Show/hide setup & admin buttons">⚙</button>
+  <span id="fileName" class="hint admin-only"></span>
+  <span id="cueCount" class="admin-only"></span>
+  <button id="blockBtn" class="admin-only" title="Toggle block-out mode: drag to draw a white rectangle over text. In block-mode: Ctrl+C copies this page's blocks, Ctrl+V pastes them.">Block-out</button>
+  <span class="divider admin-only"></span>
+  <button id="autoNumBtn" class="admin-only" title="When ON, new/moved/deleted SM cues auto-renumber their page">Auto-# SM</button>
+  <button id="renumberBtn" class="admin-only" title="Renumber all SM cues right now by (page, y). Format: {label}.{n}">Renumber SM</button>
+  <button id="markProgrammedBtn" class="admin-only" title="After you build the QLab file, click this to flag every current cue as programmed. New/edited cues after this point get a yellow dot so you know they still need to be added to QLab.">Mark all in QLab</button>
+  <button id="preshowBtn" class="admin-only" title="Add preshow SM cues on this page (Test Cues, Test Out, Preshow, House to Half, Curtain Speech, Curtain Speech Out)">+ Preshow</button>
+  <button id="intermissionBtn" class="admin-only" title="Add intermission SM cues on this page (Intermission, House to Half, Intermission Out)">+ Intermission</button>
+  <span class="divider admin-only"></span>
+  <button id="insertBeforeBtn" class="admin-only" title="Insert a blank page before the current page">+ Blank Before</button>
+  <button id="insertAfterBtn" class="admin-only" title="Insert a blank page after the current page">+ Blank After</button>
+  <button id="renamePageBtn" class="admin-only" title="Rename this page's label (any text: '1', '47a', 'iii')">Rename Page</button>
+  <button id="renumberAfterBtn" class="admin-only" title="Renumber all pages after this one sequentially. Letter-suffix pages (e.g., 47a) keep their letter and re-attach to the new base number.">Renumber After</button>
+  <button id="deletePageBtn" class="danger admin-only" title="Delete the current page and any cues on it">Delete Page</button>
+  <button id="historyBtn" class="admin-only" title="Restore this script to an earlier saved snapshot">History</button>
+  <label class="admin-only" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted);" title="Trim this page's left margin so tags have more room. Applies on-screen and in the PDF export.">
+    Trim ◀
+    <input type="range" id="leftTrimSlider" min="0" max="30" step="1" value="0" style="width: 100px;">
+    <span id="leftTrimValue" style="min-width: 30px; text-align: right;">0%</span>
+  </label>
+  <button id="leftTrimApplyEven" class="admin-only" style="font-size:11px; padding:4px 8px;" title="Copy this page's trim to every even-index page (0, 2, 4…)">→ evens</button>
+  <button id="leftTrimApplyOdd"  class="admin-only" style="font-size:11px; padding:4px 8px;" title="Copy this page's trim to every odd-index page (1, 3, 5…)">→ odds</button>
+  <button id="leftTrimApplyAll"  class="admin-only" style="font-size:11px; padding:4px 8px;" title="Copy this page's trim to every page">→ all</button>
+  <span class="divider admin-only"></span>
+  <button id="sidebarBtn" title="Show/hide bookmarks sidebar">☆ Bookmarks</button>
+  <button id="reportBugBtnEditor" title="Report a bug or unexpected behavior — Blake will see it in the admin bug list">🐞 Bug</button>
+  <button id="smOnlyBtn" class="admin-only" title="Hide leader lines/anchor ticks for non-SM cues. Non-SM tags still show — cleaner for printing.">SM leaders only</button>
+  <button id="darkBtn" title="Toggle dark mode for pages">Dark</button>
+  <button id="cueListBtn" title="Open the full cue list view">Cue List</button>
+  <div id="pageNav" hidden>
+    <button id="zoomOutBtn" title="Zoom out (−)">−</button>
+    <button id="zoomLabelBtn" title="Click = fit to height. Shift-click = 100%."><span id="zoomLabel">100%</span></button>
+    <button id="zoomInBtn" title="Zoom in (+)">+</button>
+    <span class="sep"></span>
+    <span class="lbl">Page</span>
+    <button id="pnPrev" title="Previous page (←)">◀</button>
+    <input id="pnInput" type="text" inputmode="latin" title="Type a page label (e.g., '1', '47a') and press Enter">
+    <button id="pnNext" title="Next page (→)">▶</button>
+    <span id="pnLabel" style="color:var(--muted); font-size:11px; margin-left:6px;"></span>
+    <span id="pnTotal" hidden>0</span>
+  </div>
+  <button id="exportPdfBtn" class="primary admin-only">Export PDF</button>
+  <span id="deptsLabel" style="margin-left:auto; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em;">Active layer</span>
+  <div id="depts"></div>
+  <button id="addDeptBtn" class="admin-only" title="Add department">+ Dept</button>
+</div>
+
+<div id="sidebar" hidden>
+  <div class="sb-head">
+    <span class="sb-title">Bookmarks</span>
+    <button class="sb-add" id="addBookmarkBtn" title="Bookmark the current page">+ Bookmark</button>
+  </div>
+  <div class="sb-list" id="bookmarkList">
+    <div class="sb-empty">No bookmarks yet. Load a PDF, navigate to a page, and click "+ Bookmark".</div>
+  </div>
+</div>
+
+<div id="status">
+  <strong>Choose a PDF to begin.</strong> Cues save to this browser (localStorage) keyed by filename + size.<br>
+  <span style="font-size:12px;">
+    <b>Double-click</b> page = drop a cue in the active layer &nbsp;·&nbsp;
+    <b>Click</b> dept chip = make it active, <b>double-click</b> = hide/show &nbsp;·&nbsp;
+    <b>Click a tag or its anchor</b> = edit &nbsp;·&nbsp;
+    <b>Drag an anchor</b> = reposition &nbsp;·&nbsp;
+    <b>Block-out</b> = drag to draw · drag body to move · corner/edge handles resize · click to delete &nbsp;·&nbsp;
+    <b>Arrows / PgUp / PgDn / Home / End</b> = pages · <b>+ / − / 0</b> = zoom · Esc<br>
+    <b>Rename Page</b> = set any label ("47a"), then <b>Renumber After</b> re-numbers everything from here. Navigate by typing a label in the page box. <b>+ Blank Before/After</b> inserts pages. <b>Ctrl/Shift+click</b> a cue's tag or anchor to select it (multi-select) — a bar appears with Move / Delete. In <b>Block-out</b> mode, <b>Ctrl+C / Ctrl+V</b> copies and pastes blocks. <b>Dark</b> inverts page colors.
+  </span>
+</div>
+<div id="pages"></div>
+
+<div id="scriptSelBar" hidden>
+  <span class="count" id="scriptSelCount">0 selected</span>
+  <button id="scriptMovePrevBtn" title="Move selected cues back one page">◀</button>
+  <button id="scriptMoveNextBtn" title="Move selected cues forward one page">▶</button>
+  <label>Move to:
+    <input id="scriptMoveTo" type="text" placeholder="e.g. 10">
+  </label>
+  <button id="scriptMoveBtn" class="primary">Go</button>
+  <button id="scriptDeleteSelBtn" class="danger">Delete</button>
+  <button id="scriptSelClearBtn">Clear</button>
+</div>
+
+<div id="cueListOverlay" hidden>
+  <div class="clist-header">
+    <button id="clistCloseBtn" title="Close (Esc)">×</button>
+    <span class="clist-title">Cue List</span>
+    <span class="clist-count" id="clistCount"></span>
+    <span style="color: var(--muted); font-size: 12px; margin-left: 12px;">Visible Layers:</span>
+    <div class="clist-layers" id="clistLayers"></div>
+    <span class="spacer"></span>
+    <label style="display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; cursor:pointer;">
+      <input type="checkbox" id="clistOnlyUnprog"> only <b style="color:#fbbf24;">not in QLab</b>
+    </label>
+    <button id="clistExportCsv" class="primary">Export CSV</button>
+  </div>
+  <div class="clist-body">
+    <div id="clistSelBar" hidden>
+      <span class="count" id="clistSelCount">0 selected</span>
+      <button id="clistMovePrevBtn" title="Move selected cues back one page">◀</button>
+      <button id="clistMoveNextBtn" title="Move selected cues forward one page">▶</button>
+      <label>Move to:
+        <input id="clistMoveTo" type="text" placeholder="e.g. 10 or 47a">
+      </label>
+      <button id="clistMoveBtn" class="primary">Go</button>
+      <button id="clistDeleteSelBtn" class="danger">Delete selected</button>
+      <span class="spacer"></span>
+      <button id="clistSelClearBtn">Clear selection</button>
+    </div>
+    <table id="clistTable">
+      <thead>
+        <tr>
+          <th class="clist-sel"><input type="checkbox" id="clistSelectAll" title="Select all"></th>
+          <th></th>
+          <th>Page</th>
+          <th>Layer</th>
+          <th>Cue</th>
+          <th>Label</th>
+          <th title="Programmed into QLab?">QLab</th>
+          <th>Work Note</th>
+        </tr>
+      </thead>
+      <tbody id="clistTbody"></tbody>
+    </table>
+    <div id="clistEmpty" hidden>No cues yet. Close this view, drop some cues on the pages, then reopen.</div>
+  </div>
+</div>
+
+<div id="cueModal" class="backdrop" hidden>
+  <div class="modal">
+    <h3 id="cueTitle">Add cue</h3>
+    <form id="cueForm">
+      <label>Department</label>
+      <select name="department" required></select>
+      <div class="row">
+        <div>
+          <label>Cue #</label>
+          <input name="cueNumber" autocomplete="off">
+        </div>
+        <div>
+          <label>Label</label>
+          <input name="label" autocomplete="off">
+        </div>
+      </div>
+      <label>Work note <span style="color:#6a6a6a;">(not exported to CSV)</span></label>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <input name="workNote" autocomplete="off" style="flex:1;">
+        <button type="button" id="workNoteClearBtn" title="Clear note" style="background:transparent; color:var(--muted); border:1px solid #4a4a4a; padding:6px 10px; border-radius:3px; cursor:pointer;">×</button>
+      </div>
+      <div id="snapHint" class="snap-hint"></div>
+      <div class="actions">
+        <button type="button" id="deleteBtn" class="danger" hidden>Delete</button>
+        <button type="button" id="cancelBtn">Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="bugModal" class="backdrop" hidden>
+  <div class="modal" style="min-width: 420px; max-width: 90vw;">
+    <h3 style="margin: 0 0 10px 0;">Report a bug</h3>
+    <p style="color:var(--muted); font-size:12px; margin: 0 0 12px 0;">
+      Describe what went wrong. Include what you were doing when it happened. Blake will see this in the admin bug list.
+    </p>
+    <form id="bugForm">
+      <textarea name="message" required autofocus rows="6" placeholder="e.g. Clicked ▶ next page and got stuck on page 12, had to reload."
+        style="width:100%; padding: 8px 10px; background:#1f1f1f; color:var(--text); border:1px solid #4a4a4a; border-radius:3px; font-size:13px; font-family:inherit; resize: vertical;"></textarea>
+      <div class="actions" style="margin-top: 12px;">
+        <button type="button" id="bugCancelBtn">Cancel</button>
+        <button type="submit" class="primary">Send</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="bugsListModal" class="backdrop" hidden>
+  <div class="modal" style="min-width: 640px; max-width: 92vw; max-height: 85vh; display: flex; flex-direction: column;">
+    <h3 style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin: 0 0 12px 0;">
+      <span>Bug reports (<span id="bugsListCount">0</span>)</span>
+      <button type="button" id="bugsListCloseBtn" style="background:transparent; border:none; color:var(--muted); font-size:20px; cursor:pointer; padding: 0 4px;">×</button>
+    </h3>
+    <div id="bugsList" style="flex:1; overflow:auto; border:1px solid var(--border); border-radius:4px; background:#1f1f1f;"></div>
+  </div>
+</div>
+
+<div id="historyModal" class="backdrop" hidden>
+  <div class="modal" style="min-width: 520px; max-width: 90vw; max-height: 80vh; display: flex; flex-direction: column;">
+    <h3 style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin: 0 0 12px 0;">
+      <span>Version history</span>
+      <button type="button" id="historyCloseBtn" style="background:transparent; border:none; color:var(--muted); font-size:20px; cursor:pointer; padding: 0 4px;">×</button>
+    </h3>
+    <p style="color:var(--muted); font-size:12px; margin: 0 0 8px 0;">
+      Every save is snapshotted. Restoring an older version takes a fresh snapshot of the current state first, so restores are reversible.
+    </p>
+    <div id="historyList" style="flex:1; overflow:auto; border:1px solid var(--border); border-radius:4px; background:#1f1f1f;"></div>
+  </div>
+</div>
+
+<div id="deptModal" class="backdrop" hidden>
+  <div class="modal">
+    <h3>Add department</h3>
+    <form id="deptForm">
+      <label>Name</label>
+      <input name="name" required autocomplete="off">
+      <label>Color</label>
+      <input name="color" type="color" value="#3b82f6">
+      <label>Hotkey <span style="color:#6a6a6a;">(one letter — leave blank to auto-pick)</span></label>
+      <input name="hotkey" autocomplete="off" maxlength="1" style="text-transform: uppercase; width: 60px;">
+      <div class="actions">
+        <button type="button" id="deptCancelBtn">Cancel</button>
+        <button type="submit" class="primary">Add</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+</div> <!-- end #editorContainer -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const DEFAULT_DEPARTMENTS = [
+  { id: 'sm',         name: 'SM',         color: '#dc2626' },
+  { id: 'lights',     name: 'Lights',     color: '#eab308' },
+  { id: 'sound',      name: 'Sound',      color: '#16a34a' },
+  { id: 'projection', name: 'Projection', color: '#9333ea' },
+];
+
+const GUTTER_PX_MIN = 140;                        // absolute floor when source is (near-)square
+function currentGutterPx() {
+  // gutter width in on-screen CSS px, sized so page + gutter forms a square
+  const target = state.basePageSize.h;            // use source height as target output width
+  return Math.max(GUTTER_PX_MIN, (target - state.basePageSize.w) * state.zoom);
+}
+const TAG_H_PX  = 30;
+const TAG_GAP   = 4;
+const EXPORT_TARGET_W_PT = 792;  // 11" — output page width target (11x11 for 8.5"x11" scripts)
+const GUTTER_PT_MIN = 140;       // absolute minimum gutter width if source is wider than target
+const GUTTER_PT = 340;           // legacy; runtime gutter is computed per page from target width
+const RENDER_SCALE = 1.25; // legacy default; runtime uses state.zoom
+const MIN_ZOOM = 0.3;
+const MAX_ZOOM = 4.0;
+const ZOOM_STEP = 1.15; // multiplicative factor per +/- press
+const SNAP_PX = 18;       // snap new anchor to nearby existing anchor
+const RENDER_MARGIN_PX = '2500px 0px';
+
+const state = {
+  pdfBytes: null,
+  pdfName: null,
+  key: null,
+  numPages: 0,
+  pageSizes: [],
+  departments: [...DEFAULT_DEPARTMENTS],
+  cues: [],
+  blocks: [],  // white-out rectangles: {id,page,x,y,w,h} in fractional coords
+  lastAddedPos: null,
+  hiddenDepts: new Set(),
+  activeDept: 'sm',
+  blockMode: false,
+  autoNumberSM: true,
+  smLeadersOnly: false,
+  leftTrim: 0,          // legacy show-wide fallback for pages not in pageTrims
+  pageTrims: {},        // { [pageIdx]: fraction 0..0.30 } — per-page left trim
+  currentPage: 0,
+  basePageSize: { w: 612, h: 792 },  // PDF page at scale 1 (letter default)
+  zoom: 1.0,
+  zoomIsFit: true,
+  pageOrder: null,        // [{id, kind:'pdf'|'blank', srcIdx, label}] — built on load
+  darkPages: false,
+  blockClipboard: [],     // [{x,y,w,h}] copied blocks
+  bookmarks: [],          // [{id, pageIdx, label}]
+  sidebarOpen: false,
+  showId: null,           // id in the shows library
+};
+
+let pdfCached = null;
+const renderTasks = new Map();
+let intersectObserver = null;
+
+const $  = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+// -------- storage --------
+// saveState() is called by every mutation. It records an undo entry, then
+// schedules a debounced PUT to the server. The in-memory state object is the
+// canonical value between saves; the server is the persistent source of truth.
+function saveState() {
+  commitStateToUndo();
+  updateCueCount();
+  scheduleServerSave();
+  saveLocalPrefs(); // viewer prefs are cheap to write; do it every save
+}
+
+// -------- Undo / redo (client-side) --------
+// Stacks hold serialized state snapshots. Each user mutation records the
+// pre-mutation state onto undoStack; Ctrl+Z pops it back and pushes the current
+// state onto redoStack. Remote changes (from polling) also update
+// lastCommittedState so an undo after a poll doesn't wipe the remote edit.
+const UNDO_MAX = 100;
+const undoStack = [];
+const redoStack = [];
+let   lastCommittedState = null;
+
+function commitStateToUndo() {
+  const snap = JSON.stringify(collectShowState());
+  if (lastCommittedState === null) { lastCommittedState = snap; return; }
+  if (snap === lastCommittedState) return; // no real change (redundant save)
+  undoStack.push(lastCommittedState);
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+  redoStack.length = 0; // any fresh mutation invalidates redo
+  lastCommittedState = snap;
+}
+
+function applyStateAndRerender(json) {
+  const obj = JSON.parse(json);
+  applyServerState(obj);
+  // Rebuild pages (pageOrder may have changed) and redraw everything.
+  rebuildPagesDOM();
+  goToPage(Math.min(state.currentPage + 1, displayPageCount() || 1));
+  renderDepartments();
+  renderBookmarks();
+  updateCueCount();
+  document.body.classList.toggle('dark-pages', !!state.darkPages);
+  $('#darkBtn').classList.toggle('active', !!state.darkPages);
+  $('#darkBtn').textContent = state.darkPages ? 'Dark: ON' : 'Dark';
+  $('#smOnlyBtn').classList.toggle('active', !!state.smLeadersOnly);
+  $('#smOnlyBtn').textContent = state.smLeadersOnly ? 'SM leaders only: ON' : 'SM leaders only';
+  syncAutoNumBtn();
+  setSidebarOpen(!!state.sidebarOpen);
+}
+
+function undo() {
+  if (!state.showId) return;
+  if (!undoStack.length) { flashStatus('Nothing to undo.'); return; }
+  const prev = undoStack.pop();
+  const cur = JSON.stringify(collectShowState());
+  redoStack.push(cur);
+  applyStateAndRerender(prev);
+  lastCommittedState = prev;
+  scheduleServerSave();
+  flashStatus('Undo');
+}
+
+function redo() {
+  if (!state.showId) return;
+  if (!redoStack.length) { flashStatus('Nothing to redo.'); return; }
+  const next = redoStack.pop();
+  const cur = JSON.stringify(collectShowState());
+  undoStack.push(cur);
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+  applyStateAndRerender(next);
+  lastCommittedState = next;
+  scheduleServerSave();
+  flashStatus('Redo');
+}
+
+// -------- SM auto-numbering --------
+function pageLabelFor(pageIdx) {
+  return (state.pageOrder && state.pageOrder[pageIdx] && state.pageOrder[pageIdx].label) || String(pageIdx + 1);
+}
+function renumberSMOnPage(pageIdx) {
+  const smCues = state.cues
+    .filter(c => c.page === pageIdx && c.department === 'sm')
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  const label = pageLabelFor(pageIdx);
+  smCues.forEach((cue, i) => {
+    cue.cueNumber = `${label}.${i + 1}`;
+  });
+}
+function renumberAllSM() {
+  const pages = new Set();
+  for (const c of state.cues) if (c.department === 'sm') pages.add(c.page);
+  for (const p of pages) renumberSMOnPage(p);
+}
+function maybeRenumberSM(pageIdx) {
+  if (!state.autoNumberSM) return;
+  renumberSMOnPage(pageIdx);
+}
+function updateCueCount() {
+  $('#cueCount').textContent = state.cues.length
+    ? `${state.cues.length} cue${state.cues.length === 1 ? '' : 's'}`
+    : '';
+}
+
+// -------- departments --------
+function renderDepartments() {
+  const el = $('#depts');
+  const hotkeys = deptHotkeyMap();  // { deptId → 'L' }
+  el.innerHTML = state.departments.map(d => {
+    const hk = hotkeys[d.id] || '';
+    return `
+    <span class="dept-chip ${state.hiddenDepts.has(d.id) ? 'off' : ''} ${state.activeDept === d.id ? 'active' : ''}"
+          data-id="${d.id}" style="--chip-color:${d.color}"
+          title="Click = active layer · Double-click = hide/show · Hotkey ${escapeHtml(hk) || '(none)'} drops a cue, Shift+${escapeHtml(hk) || '?'} just changes layer">
+      ${hk ? `<span class="hk">${escapeHtml(hk)}</span>` : ''}
+      <span class="dot" style="background:${d.color}"></span>
+      <span class="name">${escapeHtml(d.name)}</span>
+      ${DEFAULT_DEPARTMENTS.find(x => x.id === d.id) ? '' : `<span class="rm" data-id="${d.id}" title="Remove department">×</span>`}
+    </span>`;
+  }).join('');
+
+  el.querySelectorAll('.dept-chip').forEach(chip => {
+    let clickTimer = null;
+    chip.addEventListener('click', (e) => {
+      if (e.target.closest('.rm')) return;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => {
+        const id = chip.dataset.id;
+        state.activeDept = id;
+        if (state.hiddenDepts.has(id)) state.hiddenDepts.delete(id);
+        saveState();
+        renderDepartments();
+        rerenderAllTags();
+      }, 220);
+    });
+    chip.addEventListener('dblclick', (e) => {
+      if (e.target.closest('.rm')) return;
+      clearTimeout(clickTimer);
+      const id = chip.dataset.id;
+      if (state.hiddenDepts.has(id)) state.hiddenDepts.delete(id);
+      else state.hiddenDepts.add(id);
+      saveLocalPrefs();      // hidden layers are a per-browser preference
+      renderDepartments();
+      rerenderAllTags();
+    });
+    // Right-click a chip = set/change its hotkey letter.
+    chip.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const id = chip.dataset.id;
+      const d  = state.departments.find(x => x.id === id);
+      if (!d) return;
+      const current = (d.hotkey || '').toUpperCase();
+      const ans = prompt(
+        'Hotkey letter for "' + d.name + '" (blank = auto-pick):',
+        current
+      );
+      if (ans === null) return;
+      const raw = ans.trim().toUpperCase();
+      if (raw && !/^[A-Z]$/.test(raw)) { alert('Hotkey must be a single letter A–Z.'); return; }
+      if (raw && ['C','Z','Y'].includes(raw)) { alert(raw + ' is reserved (C=cycle, Ctrl+Z=undo, Ctrl+Y=redo).'); return; }
+      d.hotkey = raw;   // empty string → auto-assign in deptHotkeyMap
+      saveState();
+      renderDepartments();
+    });
+  });
+
+  el.querySelectorAll('.rm').forEach(x => x.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const id = e.currentTarget.dataset.id;
+    if (state.cues.some(c => c.department === id)) {
+      if (!confirm('This department has cues. Remove it and its cues?')) return;
+      state.cues = state.cues.filter(c => c.department !== id);
+    }
+    state.departments = state.departments.filter(d => d.id !== id);
+    state.hiddenDepts.delete(id);
+    if (state.activeDept === id) state.activeDept = state.departments[0]?.id || 'sm';
+    saveState();
+    renderDepartments();
+    rerenderAllTags();
+  }));
+}
+
+$('#addDeptBtn').addEventListener('click', () => { openDeptModal(); });
+$('#deptCancelBtn').addEventListener('click', () => { $('#deptModal').hidden = true; });
+$('#deptForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = e.target.name.value.trim();
+  const color = e.target.color.value;
+  const hotkeyRaw = (e.target.hotkey.value || '').trim().toUpperCase();
+  const hotkey = /^[A-Z]$/.test(hotkeyRaw) ? hotkeyRaw : '';
+  if (!name) return;
+  const id = 'd_' + Math.random().toString(36).slice(2, 8);
+  state.departments.push({ id, name, color, hotkey });
+  e.target.reset();
+  $('#deptModal').hidden = true;
+  saveState();
+  renderDepartments();
+});
+function openDeptModal() {
+  $('#deptModal').hidden = false;
+  setTimeout(() => $('#deptForm').name.focus(), 0);
+}
+
+// -------- PDF load --------
+// (Old standalone loadPdf is gone — scripts open through openShowById now.)
+function syncAutoNumBtn() {
+  const on = !!state.autoNumberSM;
+  $('#autoNumBtn').classList.toggle('active', on);
+  $('#autoNumBtn').textContent = on ? 'Auto-# SM: ON' : 'Auto-# SM: off';
+}
+
+async function setupPagePlaceholders() {
+  if (intersectObserver) intersectObserver.disconnect();
+  renderTasks.clear();
+  const container = $('#pages');
+  container.innerHTML = '';
+  state.pageSizes = [];
+
+  pdfCached = await pdfjsLib.getDocument({ data: state.pdfBytes.slice(0) }).promise;
+  state.numPages = pdfCached.numPages;
+
+  // assume uniform page size from page 1 for placeholders — adjust per page on render
+  const firstPage = await pdfCached.getPage(1);
+  const baseView = firstPage.getViewport({ scale: 1 });
+  state.basePageSize = { w: baseView.width, h: baseView.height };
+  state.zoom = computeFitZoom();
+  state.zoomIsFit = true;
+
+  // build pageOrder if fresh or missing
+  if (!state.pageOrder || !state.pageOrder.length) {
+    state.pageOrder = [];
+    for (let i = 0; i < state.numPages; i++) {
+      state.pageOrder.push({
+        id: 'p_' + i + '_' + Math.random().toString(36).slice(2, 6),
+        kind: 'pdf',
+        srcIdx: i,
+        label: String(i + 1),
+      });
+    }
+  }
+
+  const w = state.basePageSize.w * state.zoom;
+  const h = state.basePageSize.h * state.zoom;
+  for (let i = 0; i < state.pageOrder.length; i++) {
+    state.pageSizes[i] = { w, h };
+    container.appendChild(makePlaceholder(i, w, h));
+  }
+  $('#pnTotal').textContent = state.pageOrder.length;
+  updateZoomLabel();
+  goToPage(1);
+}
+
+function displayPageCount() { return state.pageOrder ? state.pageOrder.length : 0; }
+function currentPageMeta() { return state.pageOrder && state.pageOrder[state.currentPage]; }
+
+function computeFitZoom() {
+  const toolbarH = $('#toolbar').getBoundingClientRect().height;
+  const statusH  = $('#status').getBoundingClientRect().height;
+  const avail = window.innerHeight - toolbarH - statusH - 60; // padding
+  return clamp(avail / state.basePageSize.h, MIN_ZOOM, MAX_ZOOM);
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function updateZoomLabel() {
+  const el = $('#zoomLabel');
+  if (el) el.textContent = Math.round(state.zoom * 100) + '%';
+}
+function setZoom(z, isFit = false) {
+  z = clamp(z, MIN_ZOOM, MAX_ZOOM);
+  state.zoom = z;
+  state.zoomIsFit = isFit;
+  const nw = state.basePageSize.w * z;
+  const nh = state.basePageSize.h * z;
+  document.querySelectorAll('.page-wrap').forEach(wrap => {
+    const idx = +wrap.dataset.page;
+    const trim = trimFor(idx);
+    const nwEff = nw * (1 - trim);
+    state.pageSizes[idx] = { w: nw, h: nh };
+    wrap.style.width = (nwEff + currentGutterPx()) + 'px';
+    wrap.style.height = nh + 'px';
+    wrap.style.overflow = 'hidden';
+    const svg = wrap.querySelector('.gutter');
+    svg.setAttribute('width', nwEff + currentGutterPx());
+    svg.setAttribute('height', nh);
+    const skel = wrap.querySelector('.page-skeleton');
+    if (skel) {
+      skel.style.width = nw + 'px';
+      skel.style.height = nh + 'px';
+      skel.style.marginLeft = (-nw * trim) + 'px';
+    }
+    const canvas = wrap.querySelector('canvas.page-canvas');
+    if (canvas) canvas.remove();
+    renderTasks.delete(idx);
+    renderTagsForPage(idx, wrap);
+  });
+  updateZoomLabel();
+  if (state.numPages) renderPageCanvas(state.currentPage);
+  positionPageNav();
+}
+function zoomIn()  { setZoom(state.zoom * ZOOM_STEP, false); }
+function zoomOut() { setZoom(state.zoom / ZOOM_STEP, false); }
+function zoomFit() { setZoom(computeFitZoom(), true); }
+function zoomReset() { setZoom(1.0, false); }
+
+function trimFor(pageIdx) {
+  // Per-page trim takes precedence; fall back to legacy show-wide leftTrim; then 0.
+  let t = 0;
+  if (pageIdx != null && state.pageTrims && state.pageTrims[pageIdx] != null) t = +state.pageTrims[pageIdx];
+  else t = +state.leftTrim || 0;
+  return Math.max(0, Math.min(0.30, t || 0));
+}
+// Back-compat: some call sites still use trimFrac(); route them through trimFor(current).
+function trimFrac(pageIdx) {
+  return trimFor(pageIdx != null ? pageIdx : state.currentPage);
+}
+function effectivePageWidth(w, pageIdx) { return w * (1 - trimFor(pageIdx)); }
+
+function makePlaceholder(pageIdx, w, h) {
+  const trim = trimFor(pageIdx);
+  const effW = effectivePageWidth(w, pageIdx);
+  const wrap = document.createElement('div');
+  wrap.className = 'page-wrap';
+  wrap.style.width = (effW + currentGutterPx()) + 'px';
+  wrap.style.height = h + 'px';
+  wrap.style.overflow = 'hidden';
+  wrap.dataset.page = pageIdx;
+
+  const num = document.createElement('div');
+  num.className = 'page-num';
+  const label = pageLabelFor(pageIdx);
+  const isBlank = state.pageOrder && state.pageOrder[pageIdx] && state.pageOrder[pageIdx].kind === 'blank';
+  num.innerHTML = `<span>Page ${escapeHtml(label)}${isBlank ? ' <span style="color:#666">(blank)</span>' : ''}</span><span class="cnt"></span>`;
+  wrap.appendChild(num);
+
+  const skel = document.createElement('div');
+  skel.className = 'page-skeleton';
+  skel.style.width = w + 'px';
+  skel.style.marginLeft = (-w * trim) + 'px';
+  skel.textContent = `Page ${pageIdx + 1}`;
+  wrap.appendChild(skel);
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'gutter');
+  svg.setAttribute('width', effW + currentGutterPx());
+  svg.setAttribute('height', h);
+  wrap.appendChild(svg);
+
+  wrap.addEventListener('dblclick', (evt) => {
+    if (state.blockMode) return;
+    if (evt.target.closest('.tag')) return;
+    if (evt.target.classList && evt.target.classList.contains('anchor-hit')) return;
+    if (evt.target.classList && evt.target.classList.contains('block-rect')) return;
+    if (evt.target.classList && evt.target.classList.contains('block-handle')) return;
+    const pos = clickToPageFrac(wrap, evt, pageIdx);
+    if (!pos) return;
+    addBlankCueAt(pageIdx, pos.x, pos.y);
+  });
+
+  // block-out: pointerdown in empty area draws a new block (mouse + touch + pen)
+  wrap.addEventListener('pointerdown', (evt) => {
+    if (!state.blockMode) return;
+    if (evt.button !== undefined && evt.button !== 0) return;
+    // block/handle own pointerdown handlers stopPropagation; skip if we somehow get one here
+    if (evt.target.classList && (evt.target.classList.contains('block-rect') || evt.target.classList.contains('block-handle'))) return;
+    const pos = clickToPageFrac(wrap, evt, pageIdx);
+    if (!pos) return;
+    evt.preventDefault();
+    beginBlockDraw(pageIdx, wrap, pos, evt);
+  });
+
+  renderTagsForPage(pageIdx, wrap);
+  return wrap;
+}
+
+function clickToPageFrac(wrap, evt, pageIdx) {
+  const size = state.pageSizes[pageIdx];
+  const effW = effectivePageWidth(size.w, pageIdx);
+  const rect = wrap.getBoundingClientRect();
+  const pageAreaWidthCss = rect.width * (effW / (effW + currentGutterPx()));
+  const px = evt.clientX - rect.left;
+  if (px > pageAreaWidthCss) return null;
+  return {
+    x: Math.max(0, Math.min(1, px / pageAreaWidthCss)),
+    y: Math.max(0, Math.min(1, (evt.clientY - rect.top) / rect.height)),
+  };
+}
+
+function maybeSnap(pageIdx, xFrac, yFrac, activeDeptId) {
+  const size = state.pageSizes[pageIdx];
+  for (const c of state.cues) {
+    if (c.page !== pageIdx) continue;
+    const dxPx = Math.abs((c.x - xFrac) * size.w);
+    const dyPx = Math.abs((c.y - yFrac) * size.h);
+    if (dxPx < SNAP_PX && dyPx < SNAP_PX) {
+      // don't snap if active dept already exists at this anchor (user wants a new nearby anchor)
+      const groupHere = state.cues.filter(cc => cc.page === pageIdx && cc.x === c.x && cc.y === c.y);
+      if (activeDeptId && groupHere.some(cc => cc.department === activeDeptId)) continue;
+      return { x: c.x, y: c.y, snapped: true };
+    }
+  }
+  return { x: xFrac, y: yFrac, snapped: false };
+}
+
+function addBlankCueAt(pageIdx, x, y) {
+  const dept = state.departments.find(d => d.id === state.activeDept) || state.departments[0];
+  const newCue = {
+    id: 'c_' + Math.random().toString(36).slice(2, 10),
+    page: pageIdx,
+    x, y,
+    department: dept.id,
+    cueNumber: '',
+    label: '',
+  };
+  state.cues.push(newCue);
+  state.lastAddedPos = { page: pageIdx, x, y };
+  if (dept.id === 'sm') maybeRenumberSM(pageIdx);
+  saveState();
+  renderTagsForPage(pageIdx);
+}
+
+function beginBlockDraw(pageIdx, wrap, startPos, downEvt) {
+  const size = state.pageSizes[pageIdx];
+  const svg = wrap.querySelector('.gutter');
+  const draft = svgEl('rect', { class: 'draft-rect', x: 0, y: 0, width: 0, height: 0 });
+  svg.appendChild(draft);
+  wrap.classList.add('drag-active');
+  const pid = downEvt && downEvt.pointerId !== undefined ? downEvt.pointerId : null;
+  let curPos = startPos;
+  const onMove = (ev) => {
+    if (pid !== null && ev.pointerId !== pid) return;
+    const p = clickToPageFrac(wrap, ev, pageIdx);
+    if (!p) return;
+    curPos = p;
+    const x1 = Math.min(startPos.x, curPos.x) * size.w;
+    const y1 = Math.min(startPos.y, curPos.y) * size.h;
+    const x2 = Math.max(startPos.x, curPos.x) * size.w;
+    const y2 = Math.max(startPos.y, curPos.y) * size.h;
+    draft.setAttribute('x', x1);
+    draft.setAttribute('y', y1);
+    draft.setAttribute('width', x2 - x1);
+    draft.setAttribute('height', y2 - y1);
+  };
+  const onUp = (ev) => {
+    if (pid !== null && ev.pointerId !== pid) return;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    wrap.classList.remove('drag-active');
+    draft.remove();
+    const x = Math.min(startPos.x, curPos.x);
+    const y = Math.min(startPos.y, curPos.y);
+    const w = Math.abs(curPos.x - startPos.x);
+    const h = Math.abs(curPos.y - startPos.y);
+    if (w * size.w < 4 || h * size.h < 4) return; // too small, treat as no-op
+    state.blocks.push({
+      id: 'b_' + Math.random().toString(36).slice(2, 10),
+      page: pageIdx, x, y, w, h,
+    });
+    saveState();
+    renderTagsForPage(pageIdx);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
+async function onIntersect(entries) {
+  for (const e of entries) {
+    const idx = +e.target.dataset.page;
+    if (e.isIntersecting) renderPageCanvas(idx);
+    else unrenderPageCanvas(idx);
+  }
+}
+
+async function renderPageCanvas(idx) {
+  if (renderTasks.has(idx)) return renderTasks.get(idx);
+  const task = (async () => {
+    const wrap = document.querySelector(`.page-wrap[data-page="${idx}"]`);
+    if (!wrap) return;
+    let canvas = wrap.querySelector('canvas.page-canvas');
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.className = 'page-canvas';
+      wrap.insertBefore(canvas, wrap.querySelector('.gutter'));
+    }
+    try {
+      const trim = trimFor(idx);
+      const meta = state.pageOrder[idx];
+      if (meta && meta.kind === 'blank') {
+        // draw an empty white page at basePageSize * zoom
+        const w = state.basePageSize.w * state.zoom;
+        const h = state.basePageSize.h * state.zoom;
+        canvas.width = w; canvas.height = h;
+        canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+        canvas.style.marginLeft = (-w * trim) + 'px';
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        const skel = wrap.querySelector('.page-skeleton');
+        if (skel) skel.remove();
+        return;
+      }
+      const srcPageNum = (meta ? meta.srcIdx : idx) + 1;
+      const page = await pdfCached.getPage(srcPageNum);
+      const viewport = page.getViewport({ scale: state.zoom });
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      canvas.style.width = viewport.width + 'px';
+      canvas.style.height = viewport.height + 'px';
+      canvas.style.marginLeft = (-viewport.width * trim) + 'px';
+      const existing = state.pageSizes[idx];
+      if (existing.w !== viewport.width || existing.h !== viewport.height) {
+        state.pageSizes[idx] = { w: viewport.width, h: viewport.height };
+        const effW = effectivePageWidth(viewport.width, idx);
+        wrap.style.width = (effW + currentGutterPx()) + 'px';
+        wrap.style.height = viewport.height + 'px';
+        const svg = wrap.querySelector('.gutter');
+        svg.setAttribute('width', effW + currentGutterPx());
+        svg.setAttribute('height', viewport.height);
+        renderTagsForPage(idx, wrap);
+      }
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      const skel = wrap.querySelector('.page-skeleton');
+      if (skel) skel.remove();
+    } catch (err) {
+      console.error('page render failed', idx, err);
+    }
+  })();
+  renderTasks.set(idx, task);
+  return task;
+}
+
+function unrenderPageCanvas(idx) {
+  renderTasks.delete(idx);
+  const wrap = document.querySelector(`.page-wrap[data-page="${idx}"]`);
+  if (!wrap) return;
+  const canvas = wrap.querySelector('canvas.page-canvas');
+  if (canvas) canvas.remove();
+  if (!wrap.querySelector('.page-skeleton')) {
+    const { w } = state.pageSizes[idx];
+    const skel = document.createElement('div');
+    skel.className = 'page-skeleton';
+    skel.style.width = w + 'px';
+    skel.textContent = `Page ${idx + 1}`;
+    wrap.insertBefore(skel, wrap.querySelector('.gutter'));
+  }
+}
+
+function rerenderAllTags() {
+  document.querySelectorAll('.page-wrap').forEach(wrap => {
+    renderTagsForPage(+wrap.dataset.page, wrap);
+  });
+}
+
+// -------- tag rendering (no grouping — each cue independent) --------
+function renderTagsForPage(pageIdx, wrap) {
+  wrap = wrap || document.querySelector(`.page-wrap[data-page="${pageIdx}"]`);
+  if (!wrap) return;
+  const svg = wrap.querySelector('.gutter');
+  const { w, h } = state.pageSizes[pageIdx];
+  svg.innerHTML = '';
+
+  const cueCountEl = wrap.querySelector('.page-num .cnt');
+
+  // 1. blocks first (bottom layer, covers script text but under cues)
+  const pageBlocks = state.blocks.filter(b => b.page === pageIdx);
+  for (const b of pageBlocks) {
+    const rect = svgEl('rect', {
+      class: 'block-rect',
+      x: b.x * w, y: b.y * h,
+      width: b.w * w, height: b.h * h,
+      'data-block-id': b.id,
+    });
+    attachBlockMove(rect, pageIdx, b);
+    svg.appendChild(rect);
+    if (state.blockMode) {
+      const handles = [
+        { name: 'nw', cx: b.x,        cy: b.y,        cursor: 'nwse-resize' },
+        { name: 'n',  cx: b.x + b.w/2, cy: b.y,        cursor: 'ns-resize'   },
+        { name: 'ne', cx: b.x + b.w,   cy: b.y,        cursor: 'nesw-resize' },
+        { name: 'e',  cx: b.x + b.w,   cy: b.y + b.h/2, cursor: 'ew-resize'  },
+        { name: 'se', cx: b.x + b.w,   cy: b.y + b.h,   cursor: 'nwse-resize' },
+        { name: 's',  cx: b.x + b.w/2, cy: b.y + b.h,   cursor: 'ns-resize'   },
+        { name: 'sw', cx: b.x,         cy: b.y + b.h,   cursor: 'nesw-resize' },
+        { name: 'w',  cx: b.x,         cy: b.y + b.h/2, cursor: 'ew-resize'   },
+      ];
+      for (const hd of handles) {
+        const handle = svgEl('rect', {
+          class: 'block-handle',
+          x: hd.cx * w - 4, y: hd.cy * h - 4,
+          width: 8, height: 8,
+          style: `cursor: ${hd.cursor}`,
+        });
+        attachBlockResize(handle, pageIdx, b, hd.name);
+        svg.appendChild(handle);
+      }
+    }
+  }
+
+  const allPageCues = state.cues.filter(c => c.page === pageIdx);
+  const pageCues = allPageCues.filter(c => !state.hiddenDepts.has(c.department));
+  if (cueCountEl) {
+    if (allPageCues.length === 0) cueCountEl.textContent = '';
+    else if (pageCues.length === allPageCues.length) cueCountEl.textContent = `· ${allPageCues.length} cue${allPageCues.length === 1 ? '' : 's'}`;
+    else cueCountEl.textContent = `· ${pageCues.length} shown / ${allPageCues.length}`;
+  }
+  if (!pageCues.length) return;
+
+  // sort cues by y so tag stacking preserves reading order
+  const sorted = [...pageCues].sort((a, b) => a.y - b.y || a.x - b.x);
+
+  const effW = effectivePageWidth(w, pageIdx);     // visible page width after per-page left-trim
+  const gutterStart = effW;
+  const TAG_BASE_X_OFFSET = 40;                   // non-SM overlap into page edge
+  const TAG_SM_EXTRA_LEFT = 10;                   // SM tags extend an extra 10px further left
+  const tagX     = gutterStart - TAG_BASE_X_OFFSET;
+  const tagX_SM  = gutterStart - TAG_BASE_X_OFFSET - TAG_SM_EXTRA_LEFT;
+  const tagW     = currentGutterPx() + 32;                          // non-SM
+  const tagW_SM  = currentGutterPx() + 32 + TAG_SM_EXTRA_LEFT;      // SM (kept flush on the right)
+  const kinkOffset = 22;                          // horizontal distance before tag where leader kinks
+  const tagXFor  = (cue) => cue.department === 'sm' ? tagX_SM : tagX;
+  const tagWFor  = (cue) => cue.department === 'sm' ? tagW_SM : tagW;
+
+  // stack pass with fit-to-page: full-size where possible, shrink when overflow,
+  // shift the whole stack upward if anchors are clustered low. Same algorithm
+  // is used in the PDF exporter — kept in sync via TAG_H_* / *_FLOOR constants.
+  const TAG_H_NON_SM = 22;
+  const TAG_H_SM_FLOOR = 18;
+  const TAG_H_NS_FLOOR = 14;
+  const { placed, sizing } = stackWithFit(sorted, h, {
+    smH: TAG_H_PX, nsH: TAG_H_NON_SM,
+    smFloor: TAG_H_SM_FLOOR, nsFloor: TAG_H_NS_FLOOR,
+    gap: TAG_GAP,
+  });
+  placed.forEach(p => { p.anchorX = p.cue.x * effW; });
+  // Surface a "shrunk" hint on the page label so crowded pages are obvious.
+  const cueCountEl2 = wrap.querySelector('.page-num .cnt');
+  if (cueCountEl2 && sizing.scale < 0.99) {
+    const suffix = sizing.scale < 0.7 ? ' · shrunk' : ' · tight';
+    if (!cueCountEl2.textContent.endsWith(suffix)) cueCountEl2.textContent += suffix;
+  }
+
+  // Pass 1: ticks + leaders + hit targets (so tags in Pass 2 can paint over them)
+  for (const { cue, anchorX, anchorY, leaderY, topY, tagH } of placed) {
+    const dept = state.departments.find(d => d.id === cue.department) || { color: '#888', name: '?' };
+    const leadColor = dept.color;
+    const drawLeader = !state.smLeadersOnly || cue.department === 'sm';
+
+    if (drawLeader) {
+      // anchor tick
+      svg.appendChild(svgEl('line', {
+        x1: anchorX, y1: anchorY - 7, x2: anchorX, y2: anchorY + 7,
+        stroke: leadColor, 'stroke-width': 2,
+      }));
+      // straight horizontal if tag aligns with leader y; otherwise jog to tag center
+      const cueTagX = tagXFor(cue);
+      const tagCenterY = topY + tagH / 2;
+      const kinkX = cueTagX - kinkOffset;
+      const d = Math.abs(tagCenterY - leaderY) < 0.5
+        ? `M ${anchorX} ${leaderY} L ${cueTagX} ${leaderY}`
+        : `M ${anchorX} ${leaderY} L ${kinkX} ${leaderY} L ${cueTagX} ${tagCenterY}`;
+      svg.appendChild(svgEl('path', {
+        d, stroke: leadColor, 'stroke-width': 1, fill: 'none',
+      }));
+    }
+
+    // draggable click target — always present so anchors can still be moved
+    const hit = svgEl('circle', {
+      cx: anchorX, cy: anchorY, r: 10,
+      fill: 'transparent', class: 'anchor-hit',
+    });
+    attachAnchorDrag(hit, pageIdx, cue);
+    svg.appendChild(hit);
+  }
+
+  // Pass 2: tags on top, so any leader that grazes another row's tag is covered
+  for (const { cue, topY, tagH } of placed) {
+    const dept = state.departments.find(d => d.id === cue.department) || { color: '#888', name: '?' };
+    const numHtml = cue.cueNumber
+      ? escapeHtml(cue.cueNumber)
+      : `<span class="empty">cue #</span>`;
+    const lblHtml = cue.label
+      ? escapeHtml(cue.label)
+      : `<span class="empty">label</span>`;
+    const fo = svgEl('foreignObject', { x: tagXFor(cue), y: topY, width: tagWFor(cue), height: tagH });
+    const selClass = selectedCueIds.has(cue.id) ? ' selected' : '';
+    const smClass = cue.department === 'sm' ? '' : ' non-sm';
+    const unprog = !cue.programmed
+      ? '<span class="unprog-dot" title="Not in QLab yet"></span>'
+      : '';
+    // Font scales with tag height so shrunken tags stay legible without overflow.
+    const isSm = cue.department === 'sm';
+    const baseFont = isSm ? 11 : 10;
+    const baseH    = isSm ? TAG_H_PX : TAG_H_NON_SM;
+    const fontSize = Math.max(8, Math.round(baseFont * (tagH / baseH)));
+    fo.innerHTML = `
+      <div xmlns="http://www.w3.org/1999/xhtml" class="tag${selClass}${smClass}" style="--dept-color:${dept.color}; height:${tagH}px; font-size:${fontSize}px" data-cue-id="${cue.id}">
+        <div class="bar"></div>
+        <div class="cell dept">${escapeHtml(deptShort(dept.name))}</div>
+        <div class="cell num ${cue.cueNumber ? '' : 'empty'}">${unprog}${numHtml}</div>
+        <div class="cell lbl ${cue.label ? '' : 'empty'}">${lblHtml}</div>
+      </div>`;
+    svg.appendChild(fo);
+    fo.querySelector('.tag').addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        toggleCueSelection(cue.id);
+        renderTagsForPage(pageIdx);
+      } else {
+        openCueModal(null, cue);
+      }
+    });
+  }
+}
+
+function attachAnchorDrag(hit, pageIdx, cue) {
+  hit.addEventListener('pointerdown', (e) => {
+    if (state.blockMode) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    // Ctrl/Cmd/Shift + click on anchor = toggle selection (no drag). Touch has
+    // no modifier keys so this branch only fires from mouse/trackpad.
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      e.preventDefault(); e.stopPropagation();
+      toggleCueSelection(cue.id);
+      renderTagsForPage(pageIdx);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const pid = e.pointerId;
+    const startX = e.clientX, startY = e.clientY;
+    const startAnchor = { x: cue.x, y: cue.y };
+    const wrapEl = document.querySelector(`.page-wrap[data-page="${pageIdx}"]`);
+    if (wrapEl) wrapEl.classList.add('drag-active');
+    const size = state.pageSizes[pageIdx];
+    const rect = wrapEl.getBoundingClientRect();
+    const pageAreaWidthCss = rect.width * (size.w / (size.w + currentGutterPx()));
+    let moved = false;
+    const onMove = (ev) => {
+      if (ev.pointerId !== pid) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      if (!moved) return;
+      let newX = startAnchor.x + dx / pageAreaWidthCss;
+      let newY = startAnchor.y + dy / rect.height;
+      newX = Math.max(0.001, Math.min(0.999, newX));
+      newY = Math.max(0.001, Math.min(0.999, newY));
+      cue.x = newX; cue.y = newY;
+      renderTagsForPage(pageIdx);
+    };
+    const onUp = (ev) => {
+      if (ev.pointerId !== pid) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (wrapEl) wrapEl.classList.remove('drag-active');
+      if (moved) {
+        if (cue.department === 'sm') maybeRenumberSM(pageIdx);
+        saveState();
+        renderTagsForPage(pageIdx);
+      }
+      else openCueModal(null, cue); // tap without drag = edit
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}
+
+function attachBlockMove(rect, pageIdx, block) {
+  rect.addEventListener('pointerdown', (e) => {
+    if (!state.blockMode) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const pid = e.pointerId;
+    const startX = e.clientX, startY = e.clientY;
+    const start = { x: block.x, y: block.y };
+    const wrap = document.querySelector(`.page-wrap[data-page="${pageIdx}"]`);
+    if (wrap) wrap.classList.add('drag-active');
+    const size = state.pageSizes[pageIdx];
+    const rectDom = wrap.getBoundingClientRect();
+    const pageAreaWidthCss = rectDom.width * (size.w / (size.w + currentGutterPx()));
+    let moved = false;
+    const onMove = (ev) => {
+      if (ev.pointerId !== pid) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      if (!moved) return;
+      let nx = start.x + dx / pageAreaWidthCss;
+      let ny = start.y + dy / rectDom.height;
+      nx = Math.max(0, Math.min(1 - block.w, nx));
+      ny = Math.max(0, Math.min(1 - block.h, ny));
+      block.x = nx; block.y = ny;
+      renderTagsForPage(pageIdx);
+    };
+    const onUp = (ev) => {
+      if (ev.pointerId !== pid) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (wrap) wrap.classList.remove('drag-active');
+      if (moved) saveState();
+      else {
+        // tap without drag = delete
+        if (confirm('Delete this block-out?')) {
+          state.blocks = state.blocks.filter(b => b.id !== block.id);
+          saveState();
+          renderTagsForPage(pageIdx);
+        }
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}
+
+function attachBlockResize(handle, pageIdx, block, corner) {
+  handle.addEventListener('pointerdown', (e) => {
+    if (!state.blockMode) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const pid = e.pointerId;
+    const startX = e.clientX, startY = e.clientY;
+    const start = { x: block.x, y: block.y, w: block.w, h: block.h };
+    const wrap = document.querySelector(`.page-wrap[data-page="${pageIdx}"]`);
+    if (wrap) wrap.classList.add('drag-active');
+    const size = state.pageSizes[pageIdx];
+    const rectDom = wrap.getBoundingClientRect();
+    const pageAreaWidthCss = rectDom.width * (size.w / (size.w + currentGutterPx()));
+    let moved = false;
+    const onMove = (ev) => {
+      if (ev.pointerId !== pid) return;
+      const dxFrac = (ev.clientX - startX) / pageAreaWidthCss;
+      const dyFrac = (ev.clientY - startY) / rectDom.height;
+      if (Math.abs(dxFrac * size.w) + Math.abs(dyFrac * size.h) > 3) moved = true;
+      let nx = start.x, ny = start.y, nw = start.w, nh = start.h;
+      if (corner.indexOf('n') > -1) { ny = start.y + dyFrac; nh = start.h - dyFrac; }
+      if (corner.indexOf('s') > -1) { nh = start.h + dyFrac; }
+      if (corner.indexOf('w') > -1) { nx = start.x + dxFrac; nw = start.w - dxFrac; }
+      if (corner.indexOf('e') > -1) { nw = start.w + dxFrac; }
+      const minFrac = 0.005;
+      if (nw < minFrac) { if (corner.indexOf('w') > -1) nx = start.x + start.w - minFrac; nw = minFrac; }
+      if (nh < minFrac) { if (corner.indexOf('n') > -1) ny = start.y + start.h - minFrac; nh = minFrac; }
+      if (nx < 0) { nw += nx; nx = 0; }
+      if (ny < 0) { nh += ny; ny = 0; }
+      if (nx + nw > 1) nw = 1 - nx;
+      if (ny + nh > 1) nh = 1 - ny;
+      block.x = nx; block.y = ny; block.w = nw; block.h = nh;
+      renderTagsForPage(pageIdx);
+    };
+    const onUp = (ev) => {
+      if (ev.pointerId !== pid) return;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (wrap) wrap.classList.remove('drag-active');
+      if (moved) saveState();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}
+
+function svgEl(name, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+/**
+ * Place cue tags vertically on a page, shrinking if overflow would happen and
+ * shifting the whole stack up if anchors clustered near the bottom would push
+ * tags off the page. Returns { placed, sizing } where sizing describes the
+ * heights actually used so callers can pick a proportional font size.
+ *
+ * Used by both the on-screen renderer and the PDF exporter — they pass their
+ * own base heights / floors / gaps.
+ */
+function stackWithFit(cues, pageH, opts) {
+  const { smH: SM_H, nsH: NS_H, smFloor, nsFloor, gap } = opts;
+
+  const attempt = (smH, nsH) => {
+    let last = -Infinity;
+    const placed = cues.map(cue => {
+      const th = cue.department === 'sm' ? smH : nsH;
+      const anchorY = cue.y * pageH;
+      const leaderY = anchorY + 7;
+      let topY = leaderY - th / 2;
+      if (topY < last + gap) topY = last + gap;
+      last = topY + th;
+      return { cue, anchorY, leaderY, topY, tagH: th };
+    });
+    // If the stack overflows the page bottom, slide the whole thing up
+    // (bounded by the first tag's top so we don't push it above the page top).
+    const overflow = last - pageH;
+    if (overflow > 0 && placed.length) {
+      const shift = Math.min(overflow, placed[0].topY);
+      if (shift > 0) {
+        placed.forEach(p => { p.topY -= shift; });
+        last = placed[placed.length - 1].topY + placed[placed.length - 1].tagH;
+      }
+    }
+    return { placed, last };
+  };
+
+  // Try full size first.
+  let r = attempt(SM_H, NS_H);
+  if (r.last <= pageH) return { placed: r.placed, sizing: { smH: SM_H, nsH: NS_H, scale: 1.0 } };
+
+  // Compute a shrink factor that would fit the stack.
+  const smCount = cues.filter(c => c.department === 'sm').length;
+  const nsCount = cues.length - smCount;
+  const totalGap = Math.max(0, cues.length - 1) * gap;
+  const availH = Math.max(0, pageH - totalGap);
+  const totalFull = smCount * SM_H + nsCount * NS_H;
+  let scale = totalFull > 0 ? availH / totalFull : 1;
+  scale = Math.max(0.5, Math.min(1.0, scale));
+  const smH = Math.max(smFloor, SM_H * scale);
+  const nsH = Math.max(nsFloor, NS_H * scale);
+  r = attempt(smH, nsH);
+  return { placed: r.placed, sizing: { smH, nsH, scale } };
+}
+
+// -------- cue modal --------
+const cueModal = $('#cueModal');
+const cueForm  = $('#cueForm');
+
+function openCueModal(pos, existing) {
+  const sel = cueForm.department;
+  sel.innerHTML = state.departments.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+  $('#snapHint').textContent = '';
+  if (existing) {
+    $('#cueTitle').textContent = 'Edit cue';
+    sel.value = existing.department;
+    cueForm.cueNumber.value = existing.cueNumber;
+    cueForm.label.value = existing.label || '';
+    cueForm.workNote.value = typeof existing.workNote === 'string' ? existing.workNote : '';
+    cueForm.dataset.editing = existing.id;
+    cueForm.dataset.page = existing.page;
+    cueForm.dataset.x = existing.x;
+    cueForm.dataset.y = existing.y;
+    $('#deleteBtn').hidden = false;
+  } else {
+    $('#cueTitle').textContent = 'Add cue';
+    sel.value = state.activeDept || state.departments[0].id;
+    cueForm.cueNumber.value = '';
+    cueForm.label.value = '';
+    cueForm.workNote.value = '';
+    cueForm.dataset.editing = '';
+    cueForm.dataset.page = pos.page;
+    cueForm.dataset.x = pos.x;
+    cueForm.dataset.y = pos.y;
+    $('#deleteBtn').hidden = true;
+  }
+  cueModal.hidden = false;
+  setTimeout(() => cueForm.cueNumber.focus(), 0);
+}
+$('#cancelBtn').addEventListener('click', () => { cueModal.hidden = true; });
+$('#workNoteClearBtn').addEventListener('click', () => { cueForm.workNote.value = ''; cueForm.workNote.focus(); });
+$('#deleteBtn').addEventListener('click', () => {
+  const id = cueForm.dataset.editing;
+  const cue = state.cues.find(c => c.id === id);
+  if (!cue) return;
+  const p = cue.page;
+  const wasSm = cue.department === 'sm';
+  state.cues = state.cues.filter(c => c.id !== id);
+  if (wasSm) maybeRenumberSM(p);
+  saveState();
+  cueModal.hidden = true;
+  renderTagsForPage(p);
+});
+cueForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  commitCueForm();
+  cueModal.hidden = true;
+});
+
+function commitCueForm() {
+  const editing = cueForm.dataset.editing;
+  const cueNumber = cueForm.cueNumber.value.trim();
+  // Cue # is no longer required — user may fill in cue #, label, or both later.
+  if (editing) {
+    const cue = state.cues.find(c => c.id === editing);
+    if (!cue) return null;
+    const prevDept = cue.department;
+    const prevNumber = cue.cueNumber;
+    const prevLabel = cue.label || '';
+    cue.department = cueForm.department.value;
+    cue.cueNumber = cueNumber;
+    cue.label = cueForm.label.value.trim();
+    cue.workNote = cueForm.workNote.value.trim();
+    // If a QLab-relevant field changed, flag as no-longer-programmed.
+    if (cue.department !== prevDept || cue.cueNumber !== prevNumber || cue.label !== prevLabel) {
+      cue.programmed = false;
+    }
+    if (prevDept === 'sm' || cue.department === 'sm') maybeRenumberSM(cue.page);
+    saveState();
+    renderTagsForPage(cue.page);
+    return cue.id;
+  } else {
+    const p = +cueForm.dataset.page;
+    const newCue = {
+      id: 'c_' + Math.random().toString(36).slice(2, 10),
+      page: p,
+      x: +cueForm.dataset.x,
+      y: +cueForm.dataset.y,
+      department: cueForm.department.value,
+      cueNumber,
+      label: cueForm.label.value.trim(),
+      workNote: cueForm.workNote.value.trim(),
+    };
+    state.cues.push(newCue);
+    state.lastAddedPos = { page: p, x: newCue.x, y: newCue.y };
+    saveState();
+    renderTagsForPage(p);
+    return newCue.id;
+  }
+}
+
+// -------- Cue-drop hotkeys --------
+// Auto-assign the first letter of each dept name (SM → M, Lights → L, Sound → S,
+// Projection → P, Deck → D, …). First-come first-served on collisions.
+function deptHotkeyMap() {
+  const map = {};
+  // Reserved keys we won't hand out to depts:
+  //   C — global "cycle active layer"
+  //   Z / Y — undo / redo (only fire with modifier, but keep reserved for clarity)
+  const reserved = new Set([ 'C', 'Z', 'Y' ]);
+  const used = new Set(reserved);
+
+  // Pass 1: honor user-defined hotkeys (dept.hotkey), if set and not reserved.
+  for (const d of state.departments) {
+    let k = (d.hotkey || '').trim().toUpperCase();
+    if (k && /^[A-Z]$/.test(k) && !used.has(k)) {
+      map[d.id] = k; used.add(k);
+    }
+  }
+  // Pass 2: auto-assign the first letter of the name for depts without an
+  // explicit hotkey (SM → M special case).
+  for (const d of state.departments) {
+    if (map[d.id]) continue;
+    if (d.id === 'sm') {
+      if (!used.has('M')) { map[d.id] = 'M'; used.add('M'); }
+      continue;
+    }
+    const name = (d.name || '').trim();
+    const ch = name[0] ? name[0].toUpperCase() : '';
+    if (!ch || used.has(ch) || !/^[A-Z]$/.test(ch)) continue;
+    map[d.id] = ch; used.add(ch);
+  }
+  return map;
+}
+
+// Track last mouse position so we can decide "at cursor" vs "sequential" on keydown.
+const mouseTrack = { x: 0, y: 0, insidePage: false, pageIdx: -1, fracX: 0, fracY: 0 };
+document.addEventListener('mousemove', (e) => {
+  mouseTrack.x = e.clientX;
+  mouseTrack.y = e.clientY;
+  const wrap = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.page-wrap');
+  if (wrap && !wrap.hidden) {
+    const pageIdx = +wrap.dataset.page;
+    const size = state.pageSizes[pageIdx];
+    if (size) {
+      const rect = wrap.getBoundingClientRect();
+      const pageAreaWidthCss = rect.width * (size.w / (size.w + currentGutterPx()));
+      const px = e.clientX - rect.left;
+      if (px >= 0 && px <= pageAreaWidthCss) {
+        mouseTrack.insidePage = true;
+        mouseTrack.pageIdx = pageIdx;
+        mouseTrack.fracX = Math.max(0, Math.min(1, px / pageAreaWidthCss));
+        mouseTrack.fracY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        return;
+      }
+    }
+  }
+  mouseTrack.insidePage = false;
+  mouseTrack.pageIdx = -1;
+}, { passive: true });
+
+const HOTKEY_STEP_Y   = 0.04;   // sequential vertical spacing (% of page height)
+const HOTKEY_TOP_Y    = 0.05;   // where the first sequential drop lands
+const HOTKEY_BOTTOM_Y = 0.95;   // clamp; below this we warn + stack
+const HOTKEY_ANCHOR_X = 0.05;   // left-edge anchor for sequential drops (matches templates)
+
+function activateDeptLayer(deptId) {
+  if (!state.departments.find(d => d.id === deptId)) return;
+  state.activeDept = deptId;
+  if (state.hiddenDepts.has(deptId)) state.hiddenDepts.delete(deptId);
+  saveState();
+  renderDepartments();
+  rerenderAllTags();
+}
+
+// 'C' hotkey: advance to the next non-hidden department in the toolbar order.
+function cycleActiveDept() {
+  const visible = state.departments.filter(d => !state.hiddenDepts.has(d.id));
+  if (!visible.length) return;
+  const idx = visible.findIndex(d => d.id === state.activeDept);
+  const next = visible[(idx + 1) % visible.length];
+  activateDeptLayer(next.id);
+  flashStatus('Active layer: ' + next.name);
+}
+
+function hotkeyDropCue(deptId) {
+  if (!state.showId || !displayPageCount()) return;
+  const dept = state.departments.find(d => d.id === deptId);
+  if (!dept) return;
+  const pageIdx = state.currentPage;
+
+  // Set active layer alongside the drop.
+  const activatedChanged = state.activeDept !== deptId || state.hiddenDepts.has(deptId);
+  state.activeDept = deptId;
+  if (state.hiddenDepts.has(deptId)) state.hiddenDepts.delete(deptId);
+
+  let x, y;
+  if (mouseTrack.insidePage && mouseTrack.pageIdx === pageIdx) {
+    x = mouseTrack.fracX;
+    y = mouseTrack.fracY;
+  } else {
+    // Sequential: below the last cue OF THIS DEPT on this page.
+    const deptCues = state.cues.filter(c => c.page === pageIdx && c.department === deptId);
+    x = HOTKEY_ANCHOR_X;
+    if (!deptCues.length) {
+      y = HOTKEY_TOP_Y;
+    } else {
+      const lastY = Math.max(...deptCues.map(c => c.y));
+      y = lastY + HOTKEY_STEP_Y;
+      if (y > HOTKEY_BOTTOM_Y) {
+        y = HOTKEY_BOTTOM_Y;
+        flashStatus('Bottom of page — drag to reposition, or navigate to the next page.');
+      }
+    }
+  }
+  addBlankCueAt(pageIdx, x, y);
+  if (activatedChanged) renderDepartments();
+}
+
+// Esc closes any modal (or block mode); arrows navigate pages
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!$('#bugModal').hidden) { $('#bugModal').hidden = true; return; }
+    if (!$('#bugsListModal').hidden) { $('#bugsListModal').hidden = true; return; }
+    if (!$('#historyModal').hidden) { $('#historyModal').hidden = true; return; }
+    if (!$('#cueListOverlay').hidden) { closeCueList(); return; }
+    if (!cueModal.hidden) cueModal.hidden = true;
+    if (!$('#deptModal').hidden) $('#deptModal').hidden = true;
+    if (state.blockMode) setBlockMode(false);
+    if (selectedCueIds.size) clearCueSelection();
+    return;
+  }
+  // ignore navigation keys while typing in an input
+  const t = e.target;
+  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  if (typing) return;
+  // Ctrl/Cmd + C/V for block-outs (only when in block-mode, so we don't shadow text copy)
+  if ((e.ctrlKey || e.metaKey) && state.blockMode && !e.shiftKey && !e.altKey) {
+    if (e.key === 'c' || e.key === 'C') { e.preventDefault(); copyBlocksOnCurrentPage(); return; }
+    if (e.key === 'v' || e.key === 'V') { e.preventDefault(); pasteBlocksOnCurrentPage(); return; }
+  }
+  if (!displayPageCount()) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+    e.preventDefault(); goToPage(currentPage() + 1);
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+    e.preventDefault(); goToPage(currentPage() - 1);
+  } else if (e.key === 'Home') {
+    e.preventDefault(); goToPage(1);
+  } else if (e.key === 'End') {
+    e.preventDefault(); goToPage(displayPageCount());
+  } else if (e.key === '+' || e.key === '=') {
+    e.preventDefault(); zoomIn();
+  } else if (e.key === '-' || e.key === '_') {
+    e.preventDefault(); zoomOut();
+  } else if (e.key === '0') {
+    e.preventDefault(); zoomFit();
+  } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+    e.preventDefault();
+    if (e.shiftKey) redo(); else undo();
+  } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'y' || e.key === 'Y')) {
+    e.preventDefault(); redo();
+  } else if (/^[a-zA-Z]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    // Dept hotkey: letter alone = drop + activate. Shift+letter = activate only.
+    // 'C' alone = cycle to next department (skips hidden).
+    const ch = e.key.toUpperCase();
+    if (ch === 'C' && !e.shiftKey) {
+      e.preventDefault(); cycleActiveDept();
+      return;
+    }
+    const map = deptHotkeyMap();
+    const deptId = Object.keys(map).find(id => map[id] === ch);
+    if (deptId) {
+      e.preventDefault();
+      if (e.shiftKey) activateDeptLayer(deptId);
+      else hotkeyDropCue(deptId);
+    }
+  }
+});
+// keep fit-to-height responsive to window resize when the user hasn't manually zoomed
+window.addEventListener('resize', () => {
+  if (state.zoomIsFit && state.numPages) setZoom(computeFitZoom(), true);
+  positionSidebar();
+  positionPageNav();
+});
+
+// block-out mode
+function setBlockMode(on) {
+  state.blockMode = on;
+  document.body.classList.toggle('block-mode', on);
+  $('#blockBtn').classList.toggle('active', on);
+  $('#blockBtn').textContent = on ? 'Block-out (on)' : 'Block-out';
+  // re-render so resize handles appear/disappear
+  if (state.numPages) renderTagsForPage(state.currentPage);
+}
+$('#blockBtn').addEventListener('click', () => setBlockMode(!state.blockMode));
+
+// auto-number SM toggle
+function setAutoNumSM(on) {
+  state.autoNumberSM = on;
+  $('#autoNumBtn').classList.toggle('active', on);
+  $('#autoNumBtn').textContent = on ? 'Auto-# SM: ON' : 'Auto-# SM: off';
+  saveState();
+}
+$('#autoNumBtn').addEventListener('click', () => setAutoNumSM(!state.autoNumberSM));
+
+// -------- SM cue templates --------
+const PRESHOW_LABELS = [
+  'Test Cues', 'Test Out', 'Preshow', 'House to Half', 'Curtain Speech', 'Curtain Speech Out',
+];
+const INTERMISSION_LABELS = [
+  'Intermission', 'House to Half', 'Intermission Out',
+];
+function addTemplateSMCues(labels) {
+  if (!displayPageCount()) { alert('Open a PDF first.'); return; }
+  const pageIdx = state.currentPage;
+  const x = 0.05;                // anchor on the left so the leader spans the page
+  const top = 0.08, bottom = 0.85;
+  const n = labels.length;
+  for (let i = 0; i < n; i++) {
+    const y = n === 1 ? 0.5 : top + i * (bottom - top) / (n - 1);
+    state.cues.push({
+      id: 'c_' + Math.random().toString(36).slice(2, 10),
+      page: pageIdx,
+      x, y,
+      department: 'sm',
+      cueNumber: '',
+      label: labels[i],
+    });
+  }
+  maybeRenumberSM(pageIdx);
+  saveState();
+  renderTagsForPage(pageIdx);
+}
+$('#preshowBtn').addEventListener('click', () => addTemplateSMCues(PRESHOW_LABELS));
+$('#intermissionBtn').addEventListener('click', () => addTemplateSMCues(INTERMISSION_LABELS));
+
+// Mark all current cues as programmed (i.e., "these are in QLab now").
+// New or edited cues after this point will show the yellow "not in QLab" dot.
+$('#markProgrammedBtn').addEventListener('click', () => {
+  if (!state.showId) return;
+  const total = state.cues.length;
+  if (!total) { alert('No cues to mark.'); return; }
+  const unprog = state.cues.filter(c => !c.programmed).length;
+  const msg = unprog === 0
+    ? `All ${total} cues are already marked as in QLab.`
+    : `Mark all ${total} cues as "in QLab"?\n\n${unprog} cue${unprog === 1 ? '' : 's'} currently show${unprog === 1 ? 's' : ''} the yellow "not in QLab" dot. After this, only new or edited cues will show that dot.`;
+  if (!confirm(msg)) return;
+  state.cues.forEach(c => c.programmed = true);
+  saveState();
+  rerenderAllTags();
+  if (!$('#cueListOverlay').hidden) renderCueList();
+  flashStatus(`Marked ${total} cue${total === 1 ? '' : 's'} as in QLab.`);
+});
+
+// Renumber SM (always, ignores toggle)
+$('#renumberBtn').addEventListener('click', () => {
+  const smCount = state.cues.filter(c => c.department === 'sm').length;
+  if (!smCount) { alert('No SM cues to renumber.'); return; }
+  if (!confirm(`Renumber all ${smCount} SM cues by (page, position)? This overwrites any manual cue numbers.`)) return;
+  renumberAllSM();
+  saveState();
+  rerenderAllTags();
+});
+
+// -------- Bookmarks sidebar --------
+function positionSidebar() {
+  const sb = $('#sidebar');
+  if (!sb || sb.hidden) return;
+  const h = $('#toolbar').getBoundingClientRect().height;
+  sb.style.top = h + 'px';
+  sb.style.bottom = '0';
+}
+function positionPageNav() {
+  const nav = $('#pageNav');
+  if (!nav || nav.hidden) return;
+  const toolbarRect = $('#toolbar').getBoundingClientRect();
+  const wrap = document.querySelector(`.page-wrap[data-page="${state.currentPage}"]`) || document.querySelector('.page-wrap');
+  const size = state.pageSizes[state.currentPage];
+  let leftInToolbar;
+  if (wrap && size) {
+    const wrapRect = wrap.getBoundingClientRect();
+    // center on the source page area only (exclude gutter)
+    const pdfCenter = wrapRect.left + size.w / 2;
+    leftInToolbar = pdfCenter - toolbarRect.left;
+  } else {
+    leftInToolbar = toolbarRect.width / 2;
+  }
+  nav.style.left = leftInToolbar + 'px';
+}
+function setSidebarOpen(on) {
+  state.sidebarOpen = on;
+  $('#sidebar').hidden = !on;
+  document.body.classList.toggle('has-sidebar', on);
+  $('#sidebarBtn').classList.toggle('active', on);
+  if (on) positionSidebar();
+  setTimeout(positionPageNav, 0);
+  saveState();
+}
+$('#sidebarBtn').addEventListener('click', () => setSidebarOpen(!state.sidebarOpen));
+
+function renderBookmarks() {
+  const list = $('#bookmarkList');
+  if (!state.bookmarks.length) {
+    list.innerHTML = '<div class="sb-empty">No bookmarks yet. Load a PDF, navigate to a page, and click "+ Bookmark".</div>';
+    return;
+  }
+  const cur = state.currentPage;
+  const sorted = [...state.bookmarks].sort((a, b) => a.pageIdx - b.pageIdx);
+  list.innerHTML = sorted.map(b => {
+    const pageLabel = state.pageOrder && state.pageOrder[b.pageIdx] ? state.pageOrder[b.pageIdx].label : '?';
+    const isCur = b.pageIdx === cur;
+    return `<div class="bm-row ${isCur ? 'current' : ''}" data-id="${b.id}" title="Go to page ${escapeHtml(pageLabel)}">
+      <span class="bm-page">${escapeHtml(pageLabel)}</span>
+      <span class="bm-label">${escapeHtml(b.label)}</span>
+      <span class="bm-x" title="Delete">×</span>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.bm-row').forEach(row => {
+    row.addEventListener('click', (e) => {
+      if (e.target.classList.contains('bm-x')) {
+        const id = row.dataset.id;
+        state.bookmarks = state.bookmarks.filter(b => b.id !== id);
+        saveState();
+        renderBookmarks();
+        return;
+      }
+      const id = row.dataset.id;
+      const bm = state.bookmarks.find(b => b.id === id);
+      if (bm && bm.pageIdx >= 0 && bm.pageIdx < displayPageCount()) goToPage(bm.pageIdx + 1);
+    });
+    // right-click / long-press to rename
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const id = row.dataset.id;
+      const bm = state.bookmarks.find(b => b.id === id);
+      if (!bm) return;
+      const nu = prompt('Rename bookmark:', bm.label);
+      if (nu == null) return;
+      const t = nu.trim();
+      if (!t) return;
+      bm.label = t;
+      saveState();
+      renderBookmarks();
+    });
+  });
+}
+$('#addBookmarkBtn').addEventListener('click', () => {
+  if (!displayPageCount()) { alert('Open a PDF first.'); return; }
+  const meta = currentPageMeta();
+  const defaultLabel = meta ? `Page ${meta.label}` : 'Bookmark';
+  const label = prompt('Bookmark label:', defaultLabel);
+  if (label == null) return;
+  const t = label.trim();
+  if (!t) return;
+  state.bookmarks.push({
+    id: 'bm_' + Math.random().toString(36).slice(2, 8),
+    pageIdx: state.currentPage,
+    label: t,
+  });
+  saveState();
+  renderBookmarks();
+});
+
+// Dark mode
+function setDarkPages(on) {
+  state.darkPages = on;
+  document.body.classList.toggle('dark-pages', on);
+  $('#darkBtn').classList.toggle('active', on);
+  $('#darkBtn').textContent = on ? 'Dark: ON' : 'Dark';
+  saveState();
+}
+$('#darkBtn').addEventListener('click', () => setDarkPages(!state.darkPages));
+
+// SM leaders only
+function setSmLeadersOnly(on) {
+  state.smLeadersOnly = on;
+  $('#smOnlyBtn').classList.toggle('active', on);
+  $('#smOnlyBtn').textContent = on ? 'SM leaders only: ON' : 'SM leaders only';
+  saveState();
+  if (state.numPages) rerenderAllTags();
+}
+$('#smOnlyBtn').addEventListener('click', () => setSmLeadersOnly(!state.smLeadersOnly));
+
+// Copy / paste blocks (Ctrl/Cmd+C, Ctrl/Cmd+V while in block-out mode)
+function copyBlocksOnCurrentPage() {
+  const here = state.blocks.filter(b => b.page === state.currentPage);
+  if (!here.length) { flashStatus('Nothing to copy — no block-outs on this page.'); return; }
+  state.blockClipboard = here.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
+  flashStatus(`Copied ${here.length} block${here.length === 1 ? '' : 's'}. Ctrl+V to paste on another page.`);
+}
+function pasteBlocksOnCurrentPage() {
+  if (!state.blockClipboard.length) { flashStatus('Nothing copied yet.'); return; }
+  for (const b of state.blockClipboard) {
+    state.blocks.push({
+      id: 'b_' + Math.random().toString(36).slice(2, 10),
+      page: state.currentPage,
+      x: b.x, y: b.y, w: b.w, h: b.h,
+    });
+  }
+  saveState();
+  renderTagsForPage(state.currentPage);
+  flashStatus(`Pasted ${state.blockClipboard.length} block${state.blockClipboard.length === 1 ? '' : 's'}.`);
+}
+function updateClipboardHint() { /* no UI to update anymore — kept for backward compat */ }
+
+let _flashTimer = null;
+function flashStatus(msg) {
+  let el = $('#flashMsg');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'flashMsg';
+    el.style.cssText = 'position:fixed; left:50%; transform:translateX(-50%); bottom:80px; background:#2a2a2a; color:#fff; padding:10px 18px; border:1px solid #4a4a4a; border-radius:6px; box-shadow:0 4px 12px rgba(0,0,0,0.5); font-size:13px; z-index:400; pointer-events:none; opacity:0; transition:opacity 150ms;';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(_flashTimer);
+  _flashTimer = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+}
+
+// -------- Page management --------
+function nextLabel(base) {
+  if (!state.pageOrder.some(p => p.label === base + 'a')) return base + 'a';
+  for (const suf of 'bcdefghijklmnopqrstuvwxyz') {
+    const cand = base + suf;
+    if (!state.pageOrder.some(p => p.label === cand)) return cand;
+  }
+  // fall back to number-appended
+  let i = 2;
+  while (state.pageOrder.some(p => p.label === base + '_' + i)) i++;
+  return base + '_' + i;
+}
+function insertBlankPage(atIdx, defaultLabel) {
+  const suggested = defaultLabel || 'new';
+  const label = prompt('Label for the new blank page:', suggested);
+  if (label == null) return; // cancel
+  const trimmed = label.trim();
+  if (!trimmed) return;
+  const newEntry = {
+    id: 'p_' + Math.random().toString(36).slice(2, 8),
+    kind: 'blank',
+    srcIdx: null,
+    label: trimmed,
+  };
+  state.pageOrder.splice(atIdx, 0, newEntry);
+  // shift cues/blocks/bookmarks with page >= atIdx up by 1
+  for (const c of state.cues) if (c.page >= atIdx) c.page += 1;
+  for (const b of state.blocks) if (b.page >= atIdx) b.page += 1;
+  for (const bm of state.bookmarks) if (bm.pageIdx >= atIdx) bm.pageIdx += 1;
+  rebuildPagesDOM();
+  saveState();
+  // renumber SM on affected pages
+  if (state.autoNumberSM) {
+    const pages = new Set();
+    for (const c of state.cues) if (c.department === 'sm') pages.add(c.page);
+    for (const p of pages) renumberSMOnPage(p);
+    saveState();
+  }
+  goToPage(atIdx + 1);
+}
+$('#insertBeforeBtn').addEventListener('click', () => {
+  const meta = currentPageMeta();
+  if (!meta) return;
+  insertBlankPage(state.currentPage, meta.label);
+});
+$('#insertAfterBtn').addEventListener('click', () => {
+  const meta = currentPageMeta();
+  if (!meta) return;
+  insertBlankPage(state.currentPage + 1, nextLabel(meta.label));
+});
+$('#renumberAfterBtn').addEventListener('click', () => {
+  if (!state.pageOrder) return;
+  const idx = state.currentPage;
+  const meta = state.pageOrder[idx];
+  if (!meta) return;
+  let baseN;
+  const m = /^(\d+)([A-Za-z]*)$/.exec(meta.label);
+  if (m && !m[2]) {
+    baseN = parseInt(m[1], 10);
+  } else {
+    const ans = prompt(
+      `Current page label "${meta.label}" isn't a plain number.\n\n` +
+      `What number should this page be? (Subsequent pages will increment from here.)`,
+      m ? m[1] : ''
+    );
+    if (ans == null) return;
+    const n = parseInt(ans, 10);
+    if (!isFinite(n)) { alert('Invalid number.'); return; }
+    meta.label = String(n);
+    baseN = n;
+  }
+  const remaining = state.pageOrder.length - idx - 1;
+  if (!remaining) { alert('No pages after this one to renumber.'); return; }
+  if (!confirm(`Renumber the ${remaining} page${remaining === 1 ? '' : 's'} after this one, starting from ${baseN + 1}?\n\nPages ending in a letter (e.g., "47a") keep their letter and re-attach to the new base number.`)) return;
+
+  let lastBase = baseN;
+  let changedCount = 0;
+  for (let i = idx + 1; i < state.pageOrder.length; i++) {
+    const p = state.pageOrder[i];
+    const cm = /^(\d+)([A-Za-z]*)$/.exec(p.label);
+    let newLabel;
+    if (cm && cm[2]) {
+      newLabel = String(lastBase) + cm[2];   // suffix page — keep letter, attach to current base
+    } else {
+      lastBase += 1;
+      newLabel = String(lastBase);
+    }
+    if (p.label !== newLabel) { p.label = newLabel; changedCount++; }
+  }
+  saveState();
+  if (state.autoNumberSM) { renumberAllSM(); saveState(); }
+  // refresh page-num labels in DOM without full rebuild
+  document.querySelectorAll('.page-wrap').forEach(wrap => {
+    const pIdx = +wrap.dataset.page;
+    const meta = state.pageOrder[pIdx];
+    if (!meta) return;
+    const pn = wrap.querySelector('.page-num > span:first-child');
+    if (pn) pn.innerHTML = `Page ${escapeHtml(meta.label)}${meta.kind === 'blank' ? ' <span style="color:#666">(blank)</span>' : ''}`;
+  });
+  rerenderAllTags();
+  updatePageLabelDisplay();
+  $('#pnInput').value = pageLabelFor(state.currentPage);
+});
+$('#renamePageBtn').addEventListener('click', () => {
+  const meta = currentPageMeta();
+  if (!meta) return;
+  const nu = prompt('New label for this page (e.g., 47a, iii, 1):', meta.label);
+  if (nu == null) return;
+  const t = nu.trim();
+  if (!t) return;
+  meta.label = t;
+  saveState();
+  // rebuild page num display, renumber SM cues if applicable
+  updatePageLabelDisplay();
+  const wrap = document.querySelector(`.page-wrap[data-page="${state.currentPage}"]`);
+  if (wrap) {
+    const pn = wrap.querySelector('.page-num > span:first-child');
+    if (pn) pn.innerHTML = `Page ${escapeHtml(t)}${meta.kind === 'blank' ? ' <span style="color:#666">(blank)</span>' : ''}`;
+  }
+  if (state.autoNumberSM) {
+    renumberSMOnPage(state.currentPage);
+    saveState();
+    renderTagsForPage(state.currentPage);
+  }
+});
+$('#deletePageBtn').addEventListener('click', () => {
+  const total = displayPageCount();
+  if (total <= 1) { alert("Can't delete the last remaining page."); return; }
+  const meta = currentPageMeta();
+  if (!meta) return;
+  const idx = state.currentPage;
+  const cuesOnPage = state.cues.filter(c => c.page === idx).length;
+  const blocksOnPage = state.blocks.filter(b => b.page === idx).length;
+  const parts = [];
+  if (cuesOnPage) parts.push(`${cuesOnPage} cue${cuesOnPage === 1 ? '' : 's'}`);
+  if (blocksOnPage) parts.push(`${blocksOnPage} block${blocksOnPage === 1 ? '' : 's'}`);
+  const detail = parts.length ? ` and ${parts.join(' + ')}` : '';
+  if (!confirm(`Delete page "${meta.label}"${detail}?`)) return;
+  state.pageOrder.splice(idx, 1);
+  state.cues = state.cues.filter(c => c.page !== idx).map(c => c.page > idx ? { ...c, page: c.page - 1 } : c);
+  state.blocks = state.blocks.filter(b => b.page !== idx).map(b => b.page > idx ? { ...b, page: b.page - 1 } : b);
+  state.bookmarks = state.bookmarks.filter(bm => bm.pageIdx !== idx).map(bm => bm.pageIdx > idx ? { ...bm, pageIdx: bm.pageIdx - 1 } : bm);
+  rebuildPagesDOM();
+  saveState();
+  if (state.autoNumberSM) {
+    const pages = new Set();
+    for (const c of state.cues) if (c.department === 'sm') pages.add(c.page);
+    for (const p of pages) renumberSMOnPage(p);
+    saveState();
+  }
+  goToPage(Math.min(idx + 1, displayPageCount()));
+});
+
+function rebuildPagesDOM() {
+  const container = $('#pages');
+  container.innerHTML = '';
+  state.pageSizes = [];
+  renderTasks.clear();
+  const w = state.basePageSize.w * state.zoom;
+  const h = state.basePageSize.h * state.zoom;
+  for (let i = 0; i < state.pageOrder.length; i++) {
+    state.pageSizes[i] = { w, h };
+    container.appendChild(makePlaceholder(i, w, h));
+  }
+  $('#pnTotal').textContent = state.pageOrder.length;
+}
+
+// -------- CSV export --------
+function exportCsv() {
+  const onlyUnprog = $('#clistOnlyUnprog') && $('#clistOnlyUnprog').checked;
+  const sorted = orderedCues()
+    .filter(c => !state.hiddenDepts.has(c.department))
+    .filter(c => !onlyUnprog || !c.programmed);
+  if (!sorted.length) { alert(onlyUnprog ? 'No unprogrammed cues to export.' : 'No cues to export.'); return; }
+  const rows = [['order', 'page', 'department', 'cue_number', 'label']];
+  sorted.forEach((c, i) => {
+    const dept = state.departments.find(d => d.id === c.department) || { name: '?' };
+    const pageLabel = pageLabelFor(c.page);
+    rows.push([String(i + 1), pageLabel, dept.name, c.cueNumber, c.label || '']);
+  });
+  const csv = rows.map(r => r.map(csvEscape).join(',')).join('\n');
+  const suffix = onlyUnprog ? '_unprogrammed' : '';
+  downloadBlob(new Blob([csv], { type: 'text/csv' }), fileBase() + '_cues' + suffix + '.csv');
+}
+$('#clistExportCsv').addEventListener('click', exportCsv);
+$('#clistOnlyUnprog').addEventListener('change', () => { renderCueList(); });
+
+// -------- Cue list view --------
+const selectedCueIds = new Set();
+
+function openCueList() {
+  $('#cueListOverlay').hidden = false;
+  renderCueList();
+}
+function closeCueList() {
+  $('#cueListOverlay').hidden = true;
+}
+$('#cueListBtn').addEventListener('click', openCueList);
+$('#clistCloseBtn').addEventListener('click', closeCueList);
+
+function updateSelBar() {
+  const n = selectedCueIds.size;
+  const label = `${n} selected`;
+  $('#clistSelBar').hidden = n === 0;
+  $('#clistSelCount').textContent = label;
+  $('#scriptSelBar').hidden = n === 0;
+  $('#scriptSelCount').textContent = label;
+}
+function toggleCueSelection(id) {
+  if (selectedCueIds.has(id)) selectedCueIds.delete(id);
+  else selectedCueIds.add(id);
+  updateSelBar();
+}
+function clearCueSelection() {
+  if (!selectedCueIds.size) return;
+  const pages = new Set();
+  for (const id of selectedCueIds) {
+    const c = state.cues.find(cc => cc.id === id);
+    if (c) pages.add(c.page);
+  }
+  selectedCueIds.clear();
+  updateSelBar();
+  for (const p of pages) renderTagsForPage(p);
+}
+// Shared move (used by both script and cue list bars)
+function moveSelectedToLabel(val) {
+  if (!selectedCueIds.size) return;
+  if (!val) { alert('Enter a target page label or number.'); return; }
+  const resolved = resolveLabelOrOrdinal(val);
+  if (!resolved) { alert(`No page labeled "${val}".`); return; }
+  const targetIdx = resolved - 1;
+  const affected = new Set([targetIdx]);
+  let moved = 0;
+  for (const id of selectedCueIds) {
+    const cue = state.cues.find(c => c.id === id);
+    if (!cue || cue.page === targetIdx) continue;
+    affected.add(cue.page);
+    cue.page = targetIdx;
+    moved++;
+  }
+  if (!moved) { alert('Nothing moved (already on that page).'); return; }
+  if (state.autoNumberSM) for (const p of affected) renumberSMOnPage(p);
+  selectedCueIds.clear();
+  saveState();
+  for (const p of affected) renderTagsForPage(p);
+  if (!$('#cueListOverlay').hidden) renderCueList();
+  updateSelBar();
+  flashStatus(`Moved ${moved} cue${moved === 1 ? '' : 's'} to page ${pageLabelFor(targetIdx)}.`);
+}
+function moveSelectedRelative(delta) {
+  if (!selectedCueIds.size) return;
+  const total = displayPageCount();
+  const affected = new Set();
+  let moved = 0;
+  for (const id of selectedCueIds) {
+    const cue = state.cues.find(c => c.id === id);
+    if (!cue) continue;
+    const newP = cue.page + delta;
+    if (newP < 0 || newP >= total) continue;
+    affected.add(cue.page);
+    affected.add(newP);
+    cue.page = newP;
+    moved++;
+  }
+  if (!moved) { flashStatus(`Can't move — already at ${delta > 0 ? 'last' : 'first'} page.`); return; }
+  if (state.autoNumberSM) for (const p of affected) renumberSMOnPage(p);
+  saveState();
+  for (const p of affected) renderTagsForPage(p);
+  if (!$('#cueListOverlay').hidden) renderCueList();
+  updateSelBar();
+  flashStatus(`Moved ${moved} cue${moved === 1 ? '' : 's'} ${delta > 0 ? 'forward' : 'back'} one page.`);
+}
+function deleteSelected() {
+  const n = selectedCueIds.size;
+  if (!n) return;
+  if (!confirm(`Delete ${n} selected cue${n === 1 ? '' : 's'}?`)) return;
+  const affected = new Set();
+  const smAffected = new Set();
+  for (const id of selectedCueIds) {
+    const cue = state.cues.find(c => c.id === id);
+    if (!cue) continue;
+    affected.add(cue.page);
+    if (cue.department === 'sm') smAffected.add(cue.page);
+  }
+  state.cues = state.cues.filter(c => !selectedCueIds.has(c.id));
+  if (state.autoNumberSM) for (const p of smAffected) renumberSMOnPage(p);
+  selectedCueIds.clear();
+  saveState();
+  for (const p of affected) renderTagsForPage(p);
+  if (!$('#cueListOverlay').hidden) renderCueList();
+  updateSelBar();
+}
+function updateSelectAllState() {
+  const cb = $('#clistSelectAll');
+  const rows = document.querySelectorAll('#clistTbody .row-sel');
+  const total = rows.length;
+  const checked = [...rows].filter(r => r.checked).length;
+  cb.checked = total > 0 && checked === total;
+  cb.indeterminate = checked > 0 && checked < total;
+}
+$('#clistSelectAll').addEventListener('change', (e) => {
+  document.querySelectorAll('#clistTbody .row-sel').forEach(cb => {
+    cb.checked = e.target.checked;
+    const id = cb.closest('tr').dataset.id;
+    if (e.target.checked) selectedCueIds.add(id);
+    else selectedCueIds.delete(id);
+  });
+  updateSelBar();
+});
+$('#clistSelClearBtn').addEventListener('click', () => {
+  selectedCueIds.clear();
+  document.querySelectorAll('#clistTbody .row-sel').forEach(cb => cb.checked = false);
+  updateSelBar();
+  updateSelectAllState();
+});
+$('#clistMovePrevBtn').addEventListener('click', () => moveSelectedRelative(-1));
+$('#clistMoveNextBtn').addEventListener('click', () => moveSelectedRelative(1));
+$('#clistMoveBtn').addEventListener('click', () => {
+  moveSelectedToLabel($('#clistMoveTo').value.trim());
+  $('#clistMoveTo').value = '';
+});
+$('#clistMoveTo').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#clistMoveBtn').click(); }
+});
+$('#clistDeleteSelBtn').addEventListener('click', deleteSelected);
+
+// script-page selection bar
+$('#scriptMovePrevBtn').addEventListener('click', () => moveSelectedRelative(-1));
+$('#scriptMoveNextBtn').addEventListener('click', () => moveSelectedRelative(1));
+$('#scriptMoveBtn').addEventListener('click', () => {
+  moveSelectedToLabel($('#scriptMoveTo').value.trim());
+  $('#scriptMoveTo').value = '';
+});
+$('#scriptMoveTo').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#scriptMoveBtn').click(); }
+});
+$('#scriptDeleteSelBtn').addEventListener('click', deleteSelected);
+$('#scriptSelClearBtn').addEventListener('click', clearCueSelection);
+
+function renderCueList() {
+  // header layer toggles
+  const layers = $('#clistLayers');
+  layers.innerHTML = state.departments.map(d => `
+    <label class="lyr ${state.hiddenDepts.has(d.id) ? 'off' : ''}" data-id="${d.id}" style="color:${d.color}">
+      <input type="checkbox" ${state.hiddenDepts.has(d.id) ? '' : 'checked'}>
+      <span class="dot" style="background:${d.color}"></span>
+      <span style="color:var(--text)">${escapeHtml(d.name)}</span>
+    </label>
+  `).join('');
+  layers.querySelectorAll('.lyr').forEach(lbl => {
+    lbl.querySelector('input').addEventListener('change', (e) => {
+      const id = lbl.dataset.id;
+      if (e.target.checked) state.hiddenDepts.delete(id);
+      else state.hiddenDepts.add(id);
+      saveLocalPrefs();      // hidden layers are per-browser
+      renderDepartments();
+      rerenderAllTags();
+      renderCueList();
+    });
+  });
+
+  const onlyUnprog = $('#clistOnlyUnprog').checked;
+  const rows = orderedCues()
+    .filter(c => !state.hiddenDepts.has(c.department))
+    .filter(c => !onlyUnprog || !c.programmed);
+  // prune selectedCueIds for cues that no longer exist / aren't visible
+  const visibleIds = new Set(rows.map(c => c.id));
+  for (const id of [...selectedCueIds]) if (!visibleIds.has(id)) selectedCueIds.delete(id);
+  $('#clistCount').textContent = rows.length ? `${rows.length} cue${rows.length === 1 ? '' : 's'}` : '';
+  const empty = $('#clistEmpty');
+  const table = $('#clistTable');
+  if (!rows.length) {
+    empty.hidden = false;
+    table.style.display = 'none';
+    $('#clistTbody').innerHTML = '';
+    return;
+  }
+  empty.hidden = true;
+  table.style.display = '';
+
+  const deptOptions = state.departments.map(d => ({ id: d.id, name: d.name, color: d.color }));
+  const tbody = $('#clistTbody');
+  tbody.innerHTML = rows.map(cue => {
+    const dept = state.departments.find(d => d.id === cue.department) || { color: '#888', name: '?' };
+    const pageLabel = pageLabelFor(cue.page);
+    const optHtml = deptOptions.map(d =>
+      `<option value="${d.id}" ${d.id === cue.department ? 'selected' : ''}>${escapeHtml(d.name)}</option>`
+    ).join('');
+    const sel = selectedCueIds.has(cue.id) ? 'checked' : '';
+    const progPill = cue.programmed
+      ? `<span class="pill done" title="In QLab. Click to unmark.">✓</span>`
+      : `<span class="pill new"  title="Not in QLab yet. Click to mark as in QLab.">NEW</span>`;
+    return `<tr data-id="${cue.id}">
+      <td class="clist-sel"><input type="checkbox" class="row-sel" ${sel}></td>
+      <td class="clist-del"><button class="del-btn" title="Delete">🗑</button></td>
+      <td class="clist-page clickable" data-page-idx="${cue.page}" title="Jump to page ${escapeHtml(pageLabel)}">${escapeHtml(pageLabel)}</td>
+      <td class="clist-layer">
+        <div class="wrap">
+          <div class="bar" style="background:${dept.color}"></div>
+          <select class="dept-sel" style="color:${dept.color}">${optHtml}</select>
+        </div>
+      </td>
+      <td class="clist-cue"><input class="cue-num" type="text" value="${escapeAttr(cue.cueNumber)}"></td>
+      <td class="clist-label"><input class="cue-label" type="text" value="${escapeAttr(cue.label || '')}"></td>
+      <td class="clist-prog">${progPill}</td>
+      <td class="clist-work">
+        <div class="wn-wrap">
+          <input type="text" class="work-note" placeholder="add note…" value="${escapeAttr(typeof cue.workNote === 'string' ? cue.workNote : '')}">
+          <button type="button" class="wn-x" title="Clear this note" ${cue.workNote ? '' : 'hidden'}>×</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // wire per-row handlers
+  tbody.querySelectorAll('tr').forEach(tr => {
+    const id = tr.dataset.id;
+    const cue = state.cues.find(c => c.id === id);
+    if (!cue) return;
+
+    const selCb = tr.querySelector('.row-sel');
+    if (selCb) selCb.addEventListener('change', () => {
+      if (selCb.checked) selectedCueIds.add(id);
+      else selectedCueIds.delete(id);
+      updateSelBar();
+      updateSelectAllState();
+    });
+
+    const progPill = tr.querySelector('.clist-prog .pill');
+    if (progPill) progPill.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      cue.programmed = !cue.programmed;
+      saveState();
+      renderTagsForPage(cue.page);
+      renderCueList();
+    });
+
+    const pageCell = tr.querySelector('.clist-page');
+    if (pageCell) pageCell.addEventListener('click', () => {
+      const p = +pageCell.dataset.pageIdx;
+      closeCueList();
+      goToPage(p + 1);
+    });
+
+    tr.querySelector('.del-btn').addEventListener('click', () => {
+      if (!confirm(`Delete cue "${cue.cueNumber || '(unnamed)'}"?`)) return;
+      const wasSm = cue.department === 'sm';
+      const p = cue.page;
+      state.cues = state.cues.filter(c => c.id !== id);
+      if (wasSm) maybeRenumberSM(p);
+      saveState();
+      renderTagsForPage(p);
+      renderCueList();
+    });
+    tr.querySelector('.dept-sel').addEventListener('change', (e) => {
+      const prev = cue.department;
+      cue.department = e.target.value;
+      cue.programmed = false; // dept change ⇒ needs re-adding to QLab
+      const dept = state.departments.find(d => d.id === cue.department);
+      // update bar color live
+      const bar = tr.querySelector('.clist-layer .bar');
+      if (bar) bar.style.background = dept.color;
+      e.target.style.color = dept.color;
+      if (prev === 'sm' || cue.department === 'sm') maybeRenumberSM(cue.page);
+      saveState();
+      renderTagsForPage(cue.page);
+      renderCueList();
+    });
+    tr.querySelector('.cue-num').addEventListener('change', (e) => {
+      const nu = e.target.value.trim();
+      if (nu !== cue.cueNumber) cue.programmed = false;
+      cue.cueNumber = nu;
+      saveState();
+      renderTagsForPage(cue.page);
+      renderCueList();
+    });
+    tr.querySelector('.cue-label').addEventListener('change', (e) => {
+      const nu = e.target.value.trim();
+      if (nu !== (cue.label || '')) cue.programmed = false;
+      cue.label = nu;
+      saveState();
+      renderTagsForPage(cue.page);
+      renderCueList();
+    });
+    const wnInput = tr.querySelector('.work-note');
+    const wnX = tr.querySelector('.wn-x');
+    wnInput.addEventListener('input', () => {
+      wnX.hidden = !wnInput.value;
+    });
+    wnInput.addEventListener('change', () => {
+      cue.workNote = wnInput.value.trim();
+      wnX.hidden = !cue.workNote;
+      saveState();
+    });
+    wnX.addEventListener('click', () => {
+      cue.workNote = '';
+      wnInput.value = '';
+      wnX.hidden = true;
+      saveState();
+    });
+  });
+  updateSelBar();
+  updateSelectAllState();
+}
+function escapeAttr(s) { return String(s ?? '').replace(/"/g, '&quot;'); }
+
+function orderedCues() {
+  return [...state.cues].sort((a, b) => {
+    if (a.page !== b.page) return a.page - b.page;
+    if (Math.abs(a.y - b.y) > 0.0001) return a.y - b.y;
+    return a.x - b.x;
+  });
+}
+function csvEscape(v) {
+  if (v == null) return '';
+  const s = String(v);
+  if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+// -------- PDF export --------
+$('#exportPdfBtn').addEventListener('click', async () => {
+  if (!state.pdfBytes) return;
+  const btn = $('#exportPdfBtn');
+  btn.disabled = true; btn.textContent = 'Rendering…';
+  try {
+    const { PDFDocument, StandardFonts, rgb } = PDFLib;
+    const src = await PDFDocument.load(state.pdfBytes.slice(0));
+    const out = await PDFDocument.create();
+    const fontBold = await out.embedFont(StandardFonts.HelveticaBold);
+    const fontReg  = await out.embedFont(StandardFonts.Helvetica);
+
+    const srcPages = src.getPages();
+    const order = state.pageOrder || srcPages.map((_, i) => ({ kind: 'pdf', srcIdx: i, label: String(i + 1) }));
+    for (let i = 0; i < order.length; i++) {
+      const meta = order[i];
+      let sw, sh, embedded = null;
+      if (meta.kind === 'blank') {
+        sw = state.basePageSize.w;
+        sh = state.basePageSize.h;
+      } else {
+        [embedded] = await out.embedPages([srcPages[meta.srcIdx]]);
+        sw = embedded.width; sh = embedded.height;
+      }
+      // Per-page gutter: hit the 11" width target when the source fits; otherwise use min gutter.
+      // Apply the current page's left-trim: the source is shifted left by trim*sw so the trimmed strip falls off-page.
+      const trim = trimFor(i);
+      const effSw = sw * (1 - trim);
+      const gutter = Math.max(GUTTER_PT_MIN, EXPORT_TARGET_W_PT - effSw);
+      const newPage = out.addPage([effSw + gutter, sh]);
+      if (embedded) newPage.drawPage(embedded, { x: -sw * trim, y: 0, width: sw, height: sh });
+      else {
+        newPage.drawRectangle({ x: 0, y: 0, width: effSw, height: sh, color: rgb(1, 1, 1) });
+      }
+
+      // draw block-out rectangles on top of source, under cues (block coords stay in original source frac)
+      const pageBlocks = state.blocks.filter(b => b.page === i);
+      for (const b of pageBlocks) {
+        const pdfX = b.x * sw - sw * trim;
+        const pdfY = sh - (b.y * sh) - b.h * sh;
+        newPage.drawRectangle({
+          x: pdfX, y: pdfY,
+          width: b.w * sw, height: b.h * sh,
+          color: rgb(1, 1, 1),
+        });
+      }
+
+      // each cue independent — sort by (y, x), stack tags to avoid overlap
+      const pageCues = state.cues
+        .filter(c => c.page === i && !state.hiddenDepts.has(c.department))
+        .sort((a, b) => a.y - b.y || a.x - b.x);
+      if (!pageCues.length) continue;
+
+      const TAG_H_SM = 26;
+      const TAG_H_OTHER = 20;
+      const gap  = 4;
+      const TAG_BASE_X_OFFSET_PT = 40;
+      const TAG_SM_EXTRA_LEFT_PT = 10;             // SM tags jut 10pt further left
+      // Tags anchor to the visible (effective) source right edge, not the raw source width.
+      const tagX    = effSw - TAG_BASE_X_OFFSET_PT;
+      const tagX_SM = effSw - TAG_BASE_X_OFFSET_PT - TAG_SM_EXTRA_LEFT_PT;
+      const tagW    = gutter + 32;
+      const tagW_SM = gutter + 32 + TAG_SM_EXTRA_LEFT_PT;
+      const tagXFor = (cue) => cue.department === 'sm' ? tagX_SM : tagX;
+      const tagWFor = (cue) => cue.department === 'sm' ? tagW_SM : tagW;
+      const kinkOffset = 22;                      // horizontal distance before tag where leader kinks
+      const FONT_SM = 10;
+      const FONT_OTHER = 8.5;
+      const barW = 5;
+      const barW_OTHER = 4;
+
+      // stack pass — same fit algorithm as on-screen: shrink to fit + shift up if needed
+      const TAG_H_SM_FLOOR = 16;
+      const TAG_H_OTHER_FLOOR = 13;
+      const fitted = stackWithFit(pageCues, sh, {
+        smH: TAG_H_SM, nsH: TAG_H_OTHER,
+        smFloor: TAG_H_SM_FLOOR, nsFloor: TAG_H_OTHER_FLOOR,
+        gap,
+      });
+      const placedRaw = fitted.placed;
+      const pageScale = fitted.sizing.scale;
+      let lastBottomTop = -Infinity;
+      const placed = placedRaw.map(p => {
+        const cue = p.cue;
+        const th = p.tagH;
+        const anchorTop = cue.y * sh;
+        const leaderTop = anchorTop + 7;
+        const topY = p.topY;
+        lastBottomTop = topY + th;
+        return { cue, anchorTop, topY, tagH: th };
+      });
+
+      // Pass 1: ticks + leaders (drawn under tags so cross-overs get covered)
+      for (const { cue, anchorTop, topY, tagH } of placed) {
+        if (state.smLeadersOnly && cue.department !== 'sm') continue;
+        const dept = state.departments.find(d => d.id === cue.department) || { name: '?', color: '#888' };
+        const col = hexToRgb01(dept.color);
+        const anchorPdfX = cue.x * effSw;
+        const anchorPdfY = sh - anchorTop;
+        const leaderPdfY = anchorPdfY - 7;                  // bottom of tick in pdf-lib bottom-up y
+        const tagCenterPdfY = sh - (topY + tagH / 2);
+        const cueTagX = tagXFor(cue);
+        const kinkX = cueTagX - kinkOffset;
+
+        newPage.drawLine({
+          start: { x: anchorPdfX, y: anchorPdfY - 7 },
+          end:   { x: anchorPdfX, y: anchorPdfY + 7 },
+          thickness: 1.5, color: rgb(col.r, col.g, col.b),
+        });
+        if (Math.abs(tagCenterPdfY - leaderPdfY) < 0.5) {
+          // straight horizontal — tag aligned with leader
+          newPage.drawLine({
+            start: { x: anchorPdfX, y: leaderPdfY },
+            end:   { x: cueTagX, y: leaderPdfY },
+            thickness: 0.75, color: rgb(col.r, col.g, col.b),
+          });
+        } else {
+          // jog: horizontal to kink, then diagonal to tag center
+          newPage.drawLine({
+            start: { x: anchorPdfX, y: leaderPdfY },
+            end:   { x: kinkX, y: leaderPdfY },
+            thickness: 0.75, color: rgb(col.r, col.g, col.b),
+          });
+          newPage.drawLine({
+            start: { x: kinkX, y: leaderPdfY },
+            end:   { x: cueTagX, y: tagCenterPdfY },
+            thickness: 0.75, color: rgb(col.r, col.g, col.b),
+          });
+        }
+      }
+
+      // Pass 2: tags on top
+      for (const { cue, topY, tagH } of placed) {
+        const dept = state.departments.find(d => d.id === cue.department) || { name: '?', color: '#888' };
+        const col = hexToRgb01(dept.color);
+        const rowPdfY = sh - topY - tagH;
+        const isSm = cue.department === 'sm';
+        // Scale font down proportionally when tag shrinks (mirrors on-screen).
+        const baseFont = isSm ? FONT_SM : FONT_OTHER;
+        const baseH    = isSm ? TAG_H_SM : TAG_H_OTHER;
+        const fontSize = Math.max(6.5, baseFont * (tagH / baseH));
+        const bw = isSm ? barW : barW_OTHER;
+        const padL = isSm ? 10 : 6;
+        const cellPad = isSm ? 10 : 6;
+        const cueTagX = tagXFor(cue);
+        const cueTagW = tagWFor(cue);
+
+        newPage.drawRectangle({
+          x: cueTagX, y: rowPdfY, width: cueTagW, height: tagH,
+          color: rgb(1, 1, 1),
+          borderColor: rgb(0.83, 0.83, 0.83),
+          borderWidth: 0.6,
+        });
+        newPage.drawRectangle({
+          x: cueTagX, y: rowPdfY, width: bw, height: tagH,
+          color: rgb(col.r, col.g, col.b),
+        });
+
+        const textY = rowPdfY + (tagH - fontSize) / 2 + 1;
+
+        const deptLabel = deptShort(dept.name);
+        const deptTextX = cueTagX + bw + padL;
+        newPage.drawText(deptLabel, {
+          x: deptTextX, y: textY, size: fontSize,
+          font: fontBold, color: rgb(col.r, col.g, col.b),
+        });
+        const deptW = fontBold.widthOfTextAtSize(deptLabel, fontSize);
+
+        const div1X = deptTextX + deptW + padL;
+        newPage.drawLine({
+          start: { x: div1X, y: rowPdfY + 3 },
+          end:   { x: div1X, y: rowPdfY + tagH - 3 },
+          thickness: 0.5, color: rgb(0.9, 0.9, 0.9),
+        });
+
+        const cueNum = cue.cueNumber || '';
+        const cueNumX = div1X + cellPad;
+        newPage.drawText(cueNum, {
+          x: cueNumX, y: textY, size: fontSize,
+          font: fontBold, color: rgb(0.1, 0.1, 0.1),
+        });
+        const cueNumW = fontBold.widthOfTextAtSize(cueNum, fontSize);
+
+        const div2X = cueNumX + cueNumW + cellPad;
+        newPage.drawLine({
+          start: { x: div2X, y: rowPdfY + 3 },
+          end:   { x: div2X, y: rowPdfY + tagH - 3 },
+          thickness: 0.5, color: rgb(0.9, 0.9, 0.9),
+        });
+
+        const lbl = cue.label || '';
+        const lblX = div2X + cellPad;
+        const maxLblW = cueTagX + cueTagW - 6 - lblX;
+        const trimmed = fitText(lbl, fontReg, fontSize, maxLblW);
+        newPage.drawText(trimmed, {
+          x: lblX, y: textY, size: fontSize,
+          font: fontReg, color: rgb(0.15, 0.15, 0.15),
+        });
+      }
+    }
+    const bytes = await out.save();
+    downloadBlob(new Blob([bytes], { type: 'application/pdf' }), fileBase() + '_cues.pdf');
+  } finally {
+    $('#exportPdfBtn').disabled = false;
+    $('#exportPdfBtn').textContent = 'Export PDF';
+  }
+});
+
+function fitText(str, font, size, maxW) {
+  if (!str) return '';
+  if (font.widthOfTextAtSize(str, size) <= maxW) return str;
+  let lo = 0, hi = str.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (font.widthOfTextAtSize(str.slice(0, mid) + '…', size) <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return str.slice(0, lo) + '…';
+}
+
+function hexToRgb01(hex) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!m) return { r: 0.5, g: 0.5, b: 0.5 };
+  return { r: parseInt(m[1], 16) / 255, g: parseInt(m[2], 16) / 255, b: parseInt(m[3], 16) / 255 };
+}
+
+// -------- page navigation (page-at-a-time) --------
+$('#pnPrev').addEventListener('click', () => goToPage(currentPage() - 1));
+$('#pnNext').addEventListener('click', () => goToPage(currentPage() + 1));
+$('#zoomInBtn').addEventListener('click', zoomIn);
+$('#zoomOutBtn').addEventListener('click', zoomOut);
+$('#zoomLabelBtn').addEventListener('click', (e) => {
+  if (e.shiftKey) zoomReset();
+  else zoomFit();
+});
+$('#pnInput').addEventListener('change', () => {
+  const raw = $('#pnInput').value;
+  const resolved = resolveLabelOrOrdinal(raw);
+  if (resolved) goToPage(resolved);
+  else {
+    // reset to current label
+    $('#pnInput').value = pageLabelFor(state.currentPage);
+    alert(`No page labeled "${raw}".`);
+  }
+});
+function resolveLabelOrOrdinal(input) {
+  const s = String(input).trim();
+  if (!s || !state.pageOrder) return null;
+  // exact case-sensitive label match
+  let idx = state.pageOrder.findIndex(p => p.label === s);
+  if (idx < 0) {
+    // case-insensitive
+    idx = state.pageOrder.findIndex(p => p.label.toLowerCase() === s.toLowerCase());
+  }
+  if (idx >= 0) return idx + 1;
+  // fallback: plain positive integer used as ordinal
+  const n = parseInt(s, 10);
+  if (isFinite(n) && n >= 1 && n <= state.pageOrder.length && String(n) === s) return n;
+  return null;
+}
+function currentPage() { return state.currentPage + 1; }
+function goToPage(n) {
+  const total = displayPageCount() || 1;
+  n = Math.max(1, Math.min(total, n));
+  const targetIdx = n - 1;
+  const prevIdx = state.currentPage;
+  state.currentPage = targetIdx;
+  document.querySelectorAll('.page-wrap').forEach(w => {
+    w.classList.toggle('active', +w.dataset.page === targetIdx);
+  });
+  $('#pnInput').value = pageLabelFor(targetIdx);
+  updatePageLabelDisplay();
+  syncLeftTrimUI();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+  renderPageCanvas(targetIdx);
+  if (Math.abs(prevIdx - targetIdx) > 1) unrenderPageCanvas(prevIdx);
+  if (state.sidebarOpen) renderBookmarks();
+}
+function updatePageLabelDisplay() {
+  const el = $('#pnLabel');
+  if (!el) return;
+  const meta = currentPageMeta();
+  if (!meta) { el.textContent = ''; return; }
+  el.textContent = `(${state.currentPage + 1} / ${displayPageCount()})`;
+}
+
+// -------- misc --------
+function fileBase() { return (state.pdfName || 'script').replace(/\.pdf$/i, ''); }
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function deptShort(name) {
+  // 2-letter uppercase tag prefix (SM, LI, SO, PR, etc.)
+  return String(name || '?').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || '?';
+}
+
+// =========================================================================
+// Server backend — CallScript talks to the WordPress plugin REST API.
+// window.CALLSCRIPT_CONFIG is injected by templates/app.php; the fallback keeps
+// the file usable from disk for offline UI testing.
+// =========================================================================
+const CS_CONFIG = window.CALLSCRIPT_CONFIG || { apiBase: '/wp-json/callscript/v1', appUrl: '/callscript/', initialSlug: '' };
+const API_BASE  = CS_CONFIG.apiBase.replace(/\/$/, '');
+const APP_URL   = (CS_CONFIG.appUrl || '/callscript/').replace(/\/$/, '') + '/';
+
+async function apiFetch(path, opts = {}) {
+  const res = await fetch(API_BASE + path, {
+    credentials: 'same-origin',
+    ...opts,
+  });
+  if (res.status === 401) {
+    showPasswordGate();
+    throw new Error('Not signed in');
+  }
+  if (!res.ok) {
+    let msg = res.statusText || ('HTTP ' + res.status);
+    try { const j = await res.clone().json(); msg = j.message || j.code || msg; } catch {}
+    throw new Error(msg);
+  }
+  const ct = res.headers.get('content-type') || '';
+  if (ct.includes('application/json')) return res.json();
+  return res;
+}
+
+function relTime(ts) {
+  const d = Date.now() - ts;
+  const min = Math.floor(d / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} hr ago`;
+  const days = Math.floor(h / 24);
+  if (days < 30) return `${days} day${days === 1 ? '' : 's'} ago`;
+  const dt = new Date(ts);
+  return dt.toLocaleDateString();
+}
+
+// -------- Password gate (session cookie handled by the server) --------
+function showPasswordGate() {
+  stopPolling();
+  $('#passwordGate').hidden = false;
+  $('#showsPage').hidden = true;
+  $('#editorContainer').hidden = true;
+  setTimeout(() => $('#passwordInput') && $('#passwordInput').focus(), 0);
+}
+async function checkAuth() {
+  try {
+    const r = await apiFetch('/auth');
+    isAdminSession = !!(r && r.isAdmin);
+    $('#passwordGate').hidden = true;
+    await bootAfterAuth();
+  } catch {
+    isAdminSession = false;
+    showPasswordGate();
+  }
+}
+async function bootAfterAuth() {
+  $('#showsPage').hidden = false;
+  $('#adminBadge').hidden = !isAdminSession;
+  await renderShowsList();
+  refreshBugCount();
+  await handleDeepLink();
+}
+
+// -------- Bug reports --------
+function openBugModal() {
+  $('#bugForm').message.value = '';
+  $('#bugModal').hidden = false;
+  setTimeout(() => $('#bugForm').message.focus(), 0);
+}
+$('#reportBugBtnHome').addEventListener('click', openBugModal);
+$('#reportBugBtnEditor').addEventListener('click', openBugModal);
+$('#bugCancelBtn').addEventListener('click', () => { $('#bugModal').hidden = true; });
+$('#bugModal').addEventListener('click', (e) => {
+  if (e.target.id === 'bugModal') $('#bugModal').hidden = true;
+});
+$('#bugForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#bugForm').message.value.trim();
+  if (!msg) return;
+  const showMeta = state.showId ? { showId: state.showId, showSlug: (state.pdfName || '').toLowerCase().replace(/\s+/g,'-') } : {};
+  const pageLabel = state.showId && state.pageOrder ? pageLabelFor(state.currentPage) : '';
+  const viewport = window.innerWidth + 'x' + window.innerHeight;
+  try {
+    await apiFetch('/bugs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: msg, pageLabel, viewport, ...showMeta }),
+    });
+    $('#bugModal').hidden = true;
+    flashStatus('Bug reported — thanks!');
+    if (isAdminSession) refreshBugCount();
+  } catch (err) {
+    alert('Could not send: ' + err.message);
+  }
+});
+
+// Admin: view + delete bug reports
+async function refreshBugCount() {
+  if (!isAdminSession) { $('#viewBugsBtn').hidden = true; return; }
+  try {
+    const list = await apiFetch('/bugs');
+    $('#viewBugsBtn').hidden = false;
+    $('#bugCount').textContent = String(list.length);
+  } catch { /* ignore */ }
+}
+$('#viewBugsBtn').addEventListener('click', openBugsList);
+$('#bugsListCloseBtn').addEventListener('click', () => { $('#bugsListModal').hidden = true; });
+$('#bugsListModal').addEventListener('click', (e) => {
+  if (e.target.id === 'bugsListModal') $('#bugsListModal').hidden = true;
+});
+async function openBugsList() {
+  const list = $('#bugsList');
+  list.innerHTML = '<div class="bloading">Loading…</div>';
+  $('#bugsListModal').hidden = false;
+  let bugs;
+  try {
+    bugs = await apiFetch('/bugs');
+  } catch (err) {
+    list.innerHTML = '<div class="bempty">Failed to load: ' + escapeHtml(err.message) + '</div>';
+    return;
+  }
+  $('#bugsListCount').textContent = String(bugs.length);
+  if (!bugs.length) {
+    list.innerHTML = '<div class="bempty">No bug reports yet.</div>';
+    return;
+  }
+  list.innerHTML = bugs.map(b => `
+    <div class="brow" data-id="${b.id}">
+      <div>
+        <div class="bmsg">${escapeHtml(b.message)}</div>
+        <div class="bmeta">
+          ${escapeHtml(new Date(b.reportedAt).toLocaleString())}
+          ${b.showSlug ? ' · script: ' + escapeHtml(b.showSlug) : ''}
+          ${b.pageLabel ? ' · page ' + escapeHtml(b.pageLabel) : ''}
+          ${b.viewport ? ' · ' + escapeHtml(b.viewport) : ''}
+          ${b.userAgent ? ' · ' + escapeHtml(b.userAgent.slice(0, 80)) : ''}
+        </div>
+      </div>
+      <button class="bdel" title="Delete this report">Delete</button>
+    </div>
+  `).join('');
+  list.querySelectorAll('.bdel').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.closest('.brow').dataset.id;
+      if (!confirm('Delete this bug report?')) return;
+      try {
+        await apiFetch('/bugs/' + id, { method: 'DELETE' });
+        openBugsList();       // reload the list
+        refreshBugCount();
+      } catch (err) { alert('Delete failed: ' + err.message); }
+    });
+  });
+}
+
+$('#logoutBtn').addEventListener('click', async () => {
+  const wasAdmin = isAdminSession;
+  const msg = wasAdmin
+    ? 'Sign out of admin? You can log back in with the shared password to keep using CallScript as a normal user.'
+    : 'Sign out?';
+  if (!confirm(msg)) return;
+  try {
+    await apiFetch('/auth/logout', { method: 'POST' });
+  } catch { /* still show the gate */ }
+  isAdminSession = false;
+  // Clear any per-browser prefs we don't want leaking between users on the booth machine.
+  // (Show state is server-canonical; local prefs stay so the next viewer gets a fresh default.)
+  stopPolling();
+  state.showId = null;
+  showPasswordGate();
+});
+$('#passwordForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = $('#passwordInput').value;
+  $('#passwordError').textContent = '';
+  try {
+    const r = await apiFetch('/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw }),
+    });
+    isAdminSession = !!(r && r.isAdmin);
+    $('#passwordInput').value = '';
+    $('#passwordGate').hidden = true;
+    await bootAfterAuth();
+  } catch (err) {
+    $('#passwordError').textContent = 'Incorrect password.';
+    $('#passwordInput').select();
+  }
+});
+
+async function handleDeepLink() {
+  let slug = (CS_CONFIG.initialSlug || '').trim().toLowerCase();
+  if (!slug) {
+    const m = window.location.pathname.match(/\/callscript\/([a-z0-9\-]+)\/?$/i);
+    if (m) slug = m[1].toLowerCase();
+  }
+  if (!slug) return;
+  try {
+    const show = await apiFetch('/shows/by-slug/' + encodeURIComponent(slug));
+    if (show) await openShowById(show.id);
+  } catch (err) {
+    // Silent — landing on unknown slug just leaves them at the library.
+    console.warn('Deep link failed:', err.message);
+  }
+}
+
+// -------- Shows library (server-backed) --------
+let isAdminSession = false;
+
+function cardHtml(s) {
+  const badge = s.isPrivate ? '<span style="background:#7c2d12; color:#fed7aa; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:700; margin-left:8px;">PRIVATE</span>' : '';
+  const moveBtn = isAdminSession
+    ? `<button class="toggle-private">${s.isPrivate ? '→ Public' : '→ Private'}</button>`
+    : '';
+  return `
+    <div class="show-card" data-id="${s.id}">
+      <div class="show-info">
+        <div class="show-name">${escapeHtml(s.name)}${badge}</div>
+        <div class="show-meta">${escapeHtml(s.filename)} · ${(s.filesize/1024/1024).toFixed(1)} MB · ${s.cueCount || 0} cues · Modified ${escapeHtml(relTime(s.updatedAt))}</div>
+      </div>
+      <div class="show-actions">
+        ${moveBtn}
+        <button class="rename-show">Rename</button>
+        <button class="delete-show danger">Delete</button>
+      </div>
+    </div>
+  `;
+}
+
+async function renderShowsList() {
+  const list = $('#showsList');
+  let shows = [];
+  try {
+    shows = await apiFetch('/shows');
+  } catch (err) {
+    list.innerHTML = '<div style="color:#f87171; padding:20px;">Could not load scripts: ' + escapeHtml(err.message) + '</div>';
+    $('#showsEmpty').hidden = true;
+    return;
+  }
+  if (!shows.length) {
+    list.innerHTML = '';
+    $('#showsEmpty').hidden = false;
+    return;
+  }
+  $('#showsEmpty').hidden = true;
+
+  // Split into public + private when the session is admin, single list otherwise.
+  const publicShows  = shows.filter(s => !s.isPrivate);
+  const privateShows = shows.filter(s =>  s.isPrivate);
+
+  let html = '';
+  if (isAdminSession && privateShows.length) {
+    html += '<div style="font-size:12px; text-transform:uppercase; color:var(--muted); letter-spacing:0.05em; margin: 6px 2px;">Public</div>';
+    html += publicShows.map(cardHtml).join('');
+    html += '<div style="font-size:12px; text-transform:uppercase; color:#fbbf24; letter-spacing:0.05em; margin: 20px 2px 6px;">My private workspace</div>';
+    html += privateShows.map(cardHtml).join('');
+  } else {
+    html += shows.map(cardHtml).join('');
+  }
+  list.innerHTML = html;
+
+  list.querySelectorAll('.show-card').forEach(card => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.show-actions')) return;
+      openShowById(card.dataset.id);
+    });
+  });
+  list.querySelectorAll('.rename-show').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.closest('.show-card').dataset.id;
+      const show = shows.find(s => String(s.id) === id);
+      if (!show) return;
+      const nu = prompt('Rename script:', show.name);
+      if (!nu || !nu.trim()) return;
+      try {
+        await apiFetch('/shows/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: nu.trim() }),
+        });
+        await renderShowsList();
+      } catch (err) { alert('Rename failed: ' + err.message); }
+    });
+  });
+  list.querySelectorAll('.delete-show').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.closest('.show-card').dataset.id;
+      const show = shows.find(s => String(s.id) === id);
+      if (!show) return;
+      if (!confirm(`Delete "${show.name}"? All cues, blocks, bookmarks, and backup snapshots for this script will be lost.`)) return;
+      try {
+        await apiFetch('/shows/' + id, { method: 'DELETE' });
+        await renderShowsList();
+      } catch (err) { alert('Delete failed: ' + err.message); }
+    });
+  });
+  list.querySelectorAll('.toggle-private').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.closest('.show-card').dataset.id;
+      const show = shows.find(s => String(s.id) === id);
+      if (!show) return;
+      try {
+        await apiFetch('/shows/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isPrivate: !show.isPrivate }),
+        });
+        await renderShowsList();
+      } catch (err) { alert('Move failed: ' + err.message); }
+    });
+  });
+}
+
+function showLibrary() {
+  stopPolling();
+  $('#showsPage').hidden = false;
+  $('#editorContainer').hidden = true;
+  state.showId = null;
+  state.pdfBytes = null;
+  state.pdfName = null;
+  state.key = null;
+  state.pageOrder = null;
+  state.numPages = 0;
+  history.replaceState(null, '', APP_URL);
+  renderShowsList();
+}
+
+async function uploadNewShow(file) {
+  const suggested = file.name.replace(/\.pdf$/i, '');
+  const name = prompt('Name this script (e.g., "Dot", "The Outsider"):', suggested);
+  if (name == null) return;
+  const trimmed = name.trim();
+  if (!trimmed) return;
+
+  flashStatus('Uploading…');
+  const fd = new FormData();
+  fd.append('name', trimmed);
+  fd.append('pdf', file);
+  try {
+    const show = await apiFetch('/shows', { method: 'POST', body: fd });
+    await openShowById(show.id);
+  } catch (err) {
+    alert('Upload failed: ' + err.message);
+  }
+}
+
+async function openShowById(id) {
+  stopPolling();
+  // Guards: block saves until this open completes, and zero out the previous
+  // show's baseline so a stale value can never seed a merge for this show.
+  // (The old failure mode was: open Show A → baseline set → open Show B →
+  // baseline still holds Show A's JSON → next save's merge treats Show A's
+  // IDs as "deleted" and strips matching items from Show B.)
+  hydrated = false;
+  state.serverBaseline = null;
+  state.lastServerUpdatedAt = 0;
+
+  let payload;
+  try {
+    payload = await apiFetch('/shows/' + id);
+  } catch (err) {
+    alert('Could not load script: ' + err.message);
+    return;
+  }
+  const show = payload.show;
+
+  applyServerState(payload.state);
+  state.showId = show.id;
+  state.pdfName = show.name;
+  state.key = 'callscript_show:' + show.id;
+  state.lastServerUpdatedAt = show.updatedAt || 0;
+  // Load this browser's viewer prefs for the show (active layer, dark, sidebar,
+  // SM-leaders-only, hidden layers). Different users can have different setups.
+  applyLocalPrefs(loadLocalPrefs(show.id));
+  // Reset undo stacks; baseline is the state we just loaded.
+  undoStack.length = 0;
+  redoStack.length = 0;
+  lastCommittedState = JSON.stringify(collectShowState());
+  state.serverBaseline = lastCommittedState;
+
+  // Fetch PDF binary from the plugin (auth-gated).
+  let blob;
+  try {
+    const res = await fetch(API_BASE + '/shows/' + show.id + '/pdf', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('Could not download PDF (' + res.status + ')');
+    blob = await res.blob();
+  } catch (err) {
+    alert('Could not download PDF: ' + err.message);
+    return;
+  }
+  state.pdfBytes = await blob.arrayBuffer();
+
+  $('#showsPage').hidden = true;
+  $('#editorContainer').hidden = false;
+  history.replaceState(null, '', APP_URL + show.slug + '/');
+
+  $('#fileName').textContent = `${show.name} — ${show.filename} (${(show.filesize/1024/1024).toFixed(1)} MB)`;
+  $('#status').textContent = 'Loading pages…';
+  $('#status').hidden = false;
+  renderDepartments();
+  updateCueCount();
+  syncAutoNumBtn();
+  document.body.classList.toggle('dark-pages', !!state.darkPages);
+  $('#darkBtn').classList.toggle('active', !!state.darkPages);
+  $('#darkBtn').textContent = state.darkPages ? 'Dark: ON' : 'Dark';
+  $('#smOnlyBtn').classList.toggle('active', !!state.smLeadersOnly);
+  $('#smOnlyBtn').textContent = state.smLeadersOnly ? 'SM leaders only: ON' : 'SM leaders only';
+  syncLeftTrimUI();
+  updateClipboardHint();
+  setSidebarOpen(!!state.sidebarOpen);
+  renderBookmarks();
+
+  await setupPagePlaceholders();
+  $('#status').hidden = true;
+  $('#pageNav').hidden = false;
+  positionPageNav();
+  if (state.zoomIsFit) setZoom(computeFitZoom(), true);
+
+  // Hydrate complete — writes may now proceed. (If anything above threw and
+  // we returned early, this stays false and saves stay blocked. Correct.)
+  hydrated = true;
+  startPolling();
+}
+
+// -------- Save flow: debounced PUT with 3-way merge for multi-user --------
+// Every save fetches the latest server state first. If it changed since our
+// baseline (someone else edited), we merge their changes with ours before
+// PUTting so their edits on other pages don't get wiped out.
+const SAVE_DEBOUNCE_MS = 400;
+let saveTimer = null;
+let saveInFlight = false;
+let savePending = false;
+// Guard: writes get blocked until openShowById() finishes hydrating state.
+// Without this, any mutation (or accidental saveState() call) that fires
+// between "state.showId is set" and "applyServerState() has populated the
+// cues/blocks arrays" would ship an empty payload and wipe the show on the
+// next save-cycle merge.
+let hydrated = false;
+// Guard: if a save would drop >= this many cues/blocks/bookmarks compared to
+// the current server state, refuse — something is wrong (stale baseline,
+// partial hydrate, lost localStorage). The user gets a flashed warning and
+// the cliff-protected save short-circuits instead of corrupting the sheet.
+// Large deliberate deletions (multi-select + Delete) rarely exceed a handful
+// of items at once, so the threshold stays low.
+const SAVE_CLIFF_THRESHOLD = 10;
+function scheduleServerSave() {
+  if (!state.showId) return;
+  if (!hydrated) return; // see "Guard: writes get blocked…" above
+  savePending = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
+}
+async function flushSave() {
+  if (!state.showId || !savePending) return;
+  if (!hydrated) return;
+  if (saveInFlight) return;
+  savePending = false;
+  saveInFlight = true;
+  const mine = collectShowState();
+  try {
+    // Fetch latest server state so we can rebase on top if someone else edited.
+    let toSend = mine;
+    let mergedFromRemote = false;
+    let latestState = null;
+    try {
+      const latest = await apiFetch('/shows/' + state.showId + '/state');
+      if (latest) latestState = latest.state;
+      if (latest && latest.updatedAt > (state.lastServerUpdatedAt || 0)) {
+        // Someone else saved since our baseline — 3-way merge.
+        const base = state.serverBaseline ? JSON.parse(state.serverBaseline) : mine;
+        toSend = mergeStates(base, mine, latest.state);
+        mergedFromRemote = true;
+      }
+    } catch (err) { /* pre-check failed — fall back to plain PUT */ }
+    // Cliff detector: refuse to save if the outgoing state would drop a
+    // whole bunch of items compared to what's currently on the server. This
+    // is the whole-show-wipe backstop — if the merge or hydrate went sideways
+    // and `toSend` is suddenly missing most of its cues, STOP and tell the
+    // user to reload rather than ship the corrupt payload. Compared against
+    // the just-fetched latest server state (falls back to serverBaseline if
+    // the fetch failed).
+    const against = latestState || (state.serverBaseline ? JSON.parse(state.serverBaseline) : null);
+    if (against) {
+      const dropCount =
+        Math.max(0, (against.cues      || []).length - (toSend.cues      || []).length) +
+        Math.max(0, (against.blocks    || []).length - (toSend.blocks    || []).length) +
+        Math.max(0, (against.bookmarks || []).length - (toSend.bookmarks || []).length);
+      if (dropCount >= SAVE_CLIFF_THRESHOLD) {
+        console.error('save refused — cliff detector: would drop ' + dropCount + ' items vs. current server state', { toSend, against });
+        flashStatus('Save BLOCKED — ' + dropCount + ' items would be dropped. Reload the page.');
+        saveInFlight = false;
+        return; // leave savePending false; mutations resume if the user reloads and edits again
+      }
+    }
+    const res = await apiFetch('/shows/' + state.showId + '/state', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(toSend),
+    });
+    if (res && res.updatedAt) state.lastServerUpdatedAt = res.updatedAt;
+    state.serverBaseline = JSON.stringify(toSend);
+    if (mergedFromRemote) {
+      // Adopt the merged state locally + rebuild everything so the other user's edits appear.
+      applyServerState(toSend);
+      rebuildPagesDOM();
+      goToPage(Math.min(state.currentPage + 1, displayPageCount() || 1));
+      renderDepartments();
+      renderBookmarks();
+      updateCueCount();
+      flashStatus('Merged with changes from another user.');
+    }
+  } catch (err) {
+    console.error('save failed', err);
+    flashStatus('Save failed — retrying…');
+    savePending = true;
+    setTimeout(scheduleServerSave, 3000);
+  } finally {
+    saveInFlight = false;
+    updateCueCount();
+    if (savePending) scheduleServerSave();
+  }
+}
+
+// 3-way merge helpers ---------------------------------------------------------
+function deepEq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function mergeStates(base, mine, theirs) {
+  const out = { ...theirs };
+  out.cues      = mergeByIdField(base.cues      || [], mine.cues      || [], theirs.cues      || []);
+  out.blocks    = mergeByIdField(base.blocks    || [], mine.blocks    || [], theirs.blocks    || []);
+  out.bookmarks = mergeByIdField(base.bookmarks || [], mine.bookmarks || [], theirs.bookmarks || []);
+  // For structural / show-wide fields, "changed-vs-base wins", theirs breaks ties.
+  // (Viewer prefs live in localStorage per-browser and never touch this merge.)
+  const fields = ['pageOrder', 'departments', 'autoNumberSM', 'leftTrim', 'pageTrims'];
+  for (const k of fields) {
+    const mineChanged   = !deepEq(base[k], mine[k]);
+    const theirsChanged = !deepEq(base[k], theirs[k]);
+    if (mineChanged && !theirsChanged)       out[k] = mine[k];
+    else if (!mineChanged && theirsChanged)  out[k] = theirs[k];
+    else if (mineChanged && theirsChanged)   out[k] = theirs[k]; // both edited: theirs wins
+    else                                     out[k] = mine[k];
+  }
+  return out;
+}
+// Merge two versions of a list-of-{id, …} against a common baseline.
+// - Item added by me (not in base, not in theirs) → include
+// - Item deleted by me (in base, not in mine) → drop from theirs
+// - Item edited by me (in base + mine, changed) → my version wins if theirs unchanged;
+//   both changed → mine wins (typing designer's intent usually most recent)
+function mergeByIdField(base, mine, theirs) {
+  const baseMap   = new Map(base.map(x => [x.id, x]));
+  const mineMap   = new Map(mine.map(x => [x.id, x]));
+  const theirsMap = new Map(theirs.map(x => [x.id, x]));
+
+  const myDeleted = new Set([...baseMap.keys()].filter(id => !mineMap.has(id)));
+  const out = [];
+  const seen = new Set();
+
+  // First: keep every item from theirs (in order) unless I deleted it.
+  for (const t of theirs) {
+    if (myDeleted.has(t.id)) continue;
+    const mineV = mineMap.get(t.id);
+    if (mineV && !deepEq(mineV, t)) {
+      // I edited this too — my version wins on conflict (matches "last write wins" semantic).
+      out.push(mineV);
+    } else {
+      out.push(t);
+    }
+    seen.add(t.id);
+  }
+  // Then: my adds that aren't already in theirs.
+  for (const m of mine) {
+    if (seen.has(m.id)) continue;
+    if (!baseMap.has(m.id)) out.push(m); // I added this; keep
+  }
+  return out;
+}
+// Show state that lives on the server (shared by every user of the show).
+// Note: viewer preferences (activeDept, sidebarOpen, darkPages, smLeadersOnly,
+// hiddenDepts) are per-browser and live in localStorage instead — see the
+// local-prefs helpers below.
+function collectShowState() {
+  return {
+    schemaVersion: 1,
+    departments:   state.departments,
+    cues:          state.cues,
+    blocks:        state.blocks,
+    autoNumberSM:  state.autoNumberSM,
+    pageOrder:     state.pageOrder,
+    bookmarks:     state.bookmarks,
+    leftTrim:      +state.leftTrim || 0,
+    pageTrims:     state.pageTrims || {},
+  };
+}
+function applyServerState(obj) {
+  if (!obj || typeof obj !== 'object') obj = {};
+  state.departments  = (obj.departments && obj.departments.length) ? obj.departments : [...DEFAULT_DEPARTMENTS];
+  state.cues         = Array.isArray(obj.cues) ? obj.cues : [];
+  state.blocks       = Array.isArray(obj.blocks) ? obj.blocks : [];
+  state.autoNumberSM = obj.autoNumberSM !== false;
+  state.pageOrder    = obj.pageOrder || null;
+  state.bookmarks    = Array.isArray(obj.bookmarks) ? obj.bookmarks : [];
+  state.leftTrim = Math.max(0, Math.min(0.30, +obj.leftTrim || 0));
+  state.pageTrims = (obj.pageTrims && typeof obj.pageTrims === 'object') ? obj.pageTrims : {};
+  // Keep the active dept valid — if it points at a dept that no longer exists,
+  // fall back to the first available one. Prefs stay untouched otherwise.
+  if (!state.departments.find(d => d.id === state.activeDept)) {
+    state.activeDept = state.departments[0]?.id || 'sm';
+  }
+}
+
+// ---- Per-browser preferences (localStorage, keyed by show id) --------------
+function localPrefKey(showId) { return 'cs_prefs:' + showId; }
+function saveLocalPrefs() {
+  if (!state.showId) return;
+  try {
+    localStorage.setItem(localPrefKey(state.showId), JSON.stringify({
+      activeDept:    state.activeDept,
+      sidebarOpen:   !!state.sidebarOpen,
+      darkPages:     !!state.darkPages,
+      smLeadersOnly: !!state.smLeadersOnly,
+      hiddenDepts:   Array.from(state.hiddenDepts || []),
+    }));
+  } catch {}
+}
+function loadLocalPrefs(showId) {
+  try {
+    const raw = localStorage.getItem(localPrefKey(showId));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch { return null; }
+}
+function applyLocalPrefs(prefs) {
+  if (!prefs) return;
+  if (prefs.activeDept && state.departments.find(d => d.id === prefs.activeDept)) {
+    state.activeDept = prefs.activeDept;
+  }
+  state.sidebarOpen   = !!prefs.sidebarOpen;
+  state.darkPages     = !!prefs.darkPages;
+  state.smLeadersOnly = !!prefs.smLeadersOnly;
+  state.hiddenDepts   = new Set(Array.isArray(prefs.hiddenDepts) ? prefs.hiddenDepts : []);
+}
+
+// -------- Polling: pick up other users' edits every 10s --------
+const POLL_INTERVAL_MS = 10000;
+let pollTimer = null;
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(pollForUpdates, POLL_INTERVAL_MS);
+}
+function stopPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = null;
+}
+async function pollForUpdates() {
+  if (!state.showId) { stopPolling(); return; }
+  if (saveInFlight || savePending) return; // don't fight our own pending save
+  try {
+    const data = await apiFetch('/shows/' + state.showId + '/state');
+    if (!data || !data.updatedAt) return;
+    if (data.updatedAt <= (state.lastServerUpdatedAt || 0)) return;
+    // Remote has newer state — apply it and rebuild.
+    applyServerState(data.state);
+    state.lastServerUpdatedAt = data.updatedAt;
+    // Remote change becomes the new baseline for both undo and merge; local redo history is invalidated.
+    lastCommittedState = JSON.stringify(collectShowState());
+    state.serverBaseline = lastCommittedState;
+    redoStack.length = 0;
+    // Rebuild pages (pageOrder may have changed) then re-render current page.
+    rebuildPagesDOM();
+    goToPage(Math.min(state.currentPage + 1, displayPageCount() || 1));
+    renderDepartments();
+    renderBookmarks();
+    updateCueCount();
+    flashStatus('Updated with changes from another user.');
+  } catch (err) {
+    console.warn('poll failed', err.message);
+  }
+}
+
+// Landing-page listeners
+$('#uploadNewBtn').addEventListener('click', () => $('#showUploadInput').click());
+$('#showUploadInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = ''; // reset so the same file can be picked again
+  if (file) await uploadNewShow(file);
+});
+$('#homeBtn').addEventListener('click', () => showLibrary());
+
+// Left-trim slider — shifts the source page inward from the left so tags fit
+// better on narrow-margin scripts. Applied on-screen and in the exported PDF.
+// Slider reflects the CURRENT page's trim. Changing pages should refresh it.
+function syncLeftTrimUI() {
+  const pct = Math.round(trimFor(state.currentPage) * 100);
+  const slider = $('#leftTrimSlider');
+  const label  = $('#leftTrimValue');
+  if (slider) slider.value = pct;
+  if (label)  label.textContent = pct + '%';
+}
+// Re-flow a single page (used when just one page's trim changes).
+function relayoutPage(pageIdx) {
+  const wrap = document.querySelector(`.page-wrap[data-page="${pageIdx}"]`);
+  if (!wrap) return;
+  const nw = state.basePageSize.w * state.zoom;
+  const nh = state.basePageSize.h * state.zoom;
+  const trim = trimFor(pageIdx);
+  const nwEff = nw * (1 - trim);
+  wrap.style.width = (nwEff + currentGutterPx()) + 'px';
+  wrap.style.overflow = 'hidden';
+  const svg = wrap.querySelector('.gutter');
+  if (svg) svg.setAttribute('width', nwEff + currentGutterPx());
+  const skel = wrap.querySelector('.page-skeleton');
+  if (skel) { skel.style.width = nw + 'px'; skel.style.marginLeft = (-nw * trim) + 'px'; }
+  const canvas = wrap.querySelector('canvas.page-canvas');
+  if (canvas) canvas.style.marginLeft = (-nw * trim) + 'px';
+  renderTagsForPage(pageIdx, wrap);
+}
+// Re-flow every page (used by apply-to-even/odd/all).
+function relayoutAllPages() {
+  if (!state.numPages) return;
+  document.querySelectorAll('.page-wrap').forEach(w => relayoutPage(+w.dataset.page));
+  positionPageNav();
+}
+
+function setPageTrim(pageIdx, frac) {
+  state.pageTrims = state.pageTrims || {};
+  const clamped = Math.max(0, Math.min(0.30, +frac || 0));
+  if (clamped === 0) delete state.pageTrims[pageIdx];
+  else state.pageTrims[pageIdx] = clamped;
+}
+
+$('#leftTrimSlider').addEventListener('input', (e) => {
+  const pct = parseInt(e.target.value, 10) || 0;
+  $('#leftTrimValue').textContent = pct + '%';
+  const frac = pct / 100;
+  setPageTrim(state.currentPage, frac);
+  relayoutPage(state.currentPage);
+  positionPageNav();
+  saveState();
+});
+$('#leftTrimApplyEven').addEventListener('click', () => {
+  const frac = trimFor(state.currentPage);
+  const total = displayPageCount();
+  for (let i = 0; i < total; i += 2) setPageTrim(i, frac);
+  relayoutAllPages();
+  saveState();
+  flashStatus(`Trim ${Math.round(frac*100)}% applied to every even-index page.`);
+});
+$('#leftTrimApplyOdd').addEventListener('click', () => {
+  const frac = trimFor(state.currentPage);
+  const total = displayPageCount();
+  for (let i = 1; i < total; i += 2) setPageTrim(i, frac);
+  relayoutAllPages();
+  saveState();
+  flashStatus(`Trim ${Math.round(frac*100)}% applied to every odd-index page.`);
+});
+$('#leftTrimApplyAll').addEventListener('click', () => {
+  const frac = trimFor(state.currentPage);
+  const total = displayPageCount();
+  for (let i = 0; i < total; i++) setPageTrim(i, frac);
+  relayoutAllPages();
+  saveState();
+  flashStatus(`Trim ${Math.round(frac*100)}% applied to all pages.`);
+});
+
+// -------- Version history / restore --------
+$('#historyBtn').addEventListener('click', () => openHistoryModal());
+$('#historyCloseBtn').addEventListener('click', () => { $('#historyModal').hidden = true; });
+$('#historyModal').addEventListener('click', (e) => {
+  if (e.target.id === 'historyModal') $('#historyModal').hidden = true; // click-outside closes
+});
+async function openHistoryModal() {
+  if (!state.showId) { alert('Open a script first.'); return; }
+  const list = $('#historyList');
+  list.innerHTML = '<div class="hloading">Loading snapshots…</div>';
+  $('#historyModal').hidden = false;
+  let snaps;
+  try {
+    snaps = await apiFetch('/shows/' + state.showId + '/snapshots');
+  } catch (err) {
+    list.innerHTML = '<div class="hempty">Failed to load: ' + escapeHtml(err.message) + '</div>';
+    return;
+  }
+  if (!snaps.length) {
+    list.innerHTML = '<div class="hempty">No snapshots yet. Every edit creates one.</div>';
+    return;
+  }
+  // Newest = current state (they align by timestamp). Mark it so users don't try to restore to what they're already on.
+  const currentTs = state.lastServerUpdatedAt || 0;
+  list.innerHTML = snaps.map((s, i) => {
+    const isCurrent = i === 0 && Math.abs(s.takenAt - currentTs) < 1500; // within 1.5s of current save
+    const relative = escapeHtml(relTime(s.takenAt));
+    const absolute = escapeHtml(new Date(s.takenAt).toLocaleString());
+    return `<div class="hrow ${isCurrent ? 'current' : ''}" data-sid="${s.id}">
+      <div>
+        <div class="htime">${relative}${isCurrent ? ' <span style="color:#93c5fd; font-weight:600;">· current</span>' : ''}</div>
+        <div class="habs">${absolute}</div>
+      </div>
+      <div class="hmeta">${(s.bytes / 1024).toFixed(1)} KB</div>
+      <button class="hrestore" ${isCurrent ? 'disabled' : ''}>Restore</button>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.hrow .hrestore').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const row = btn.closest('.hrow');
+      const sid = row.dataset.sid;
+      const label = row.querySelector('.htime').textContent.replace(/\s*·\s*current\s*/i, '');
+      if (!confirm(`Restore this script to the version from ${label}?\n\nYour current state will be snapshotted first so you can undo the restore.`)) return;
+      btn.disabled = true;
+      btn.textContent = 'Restoring…';
+      try {
+        const res = await apiFetch('/shows/' + state.showId + '/snapshots/' + sid + '/restore', { method: 'POST' });
+        if (res && res.state) applyServerState(res.state);
+        // Refresh the whole editor from the restored state.
+        state.lastServerUpdatedAt = Date.now(); // server took a fresh snapshot too
+        $('#historyModal').hidden = true;
+        // Rebuild pages (pageOrder may have changed) and redraw everything.
+        rebuildPagesDOM();
+        goToPage(1);
+        renderDepartments();
+        renderBookmarks();
+        updateCueCount();
+        document.body.classList.toggle('dark-pages', !!state.darkPages);
+        $('#darkBtn').classList.toggle('active', !!state.darkPages);
+        $('#darkBtn').textContent = state.darkPages ? 'Dark: ON' : 'Dark';
+        $('#smOnlyBtn').classList.toggle('active', !!state.smLeadersOnly);
+        $('#smOnlyBtn').textContent = state.smLeadersOnly ? 'SM leaders only: ON' : 'SM leaders only';
+        syncAutoNumBtn();
+        setSidebarOpen(!!state.sidebarOpen);
+        flashStatus('Restored. Previous state saved as a new snapshot.');
+      } catch (err) {
+        alert('Restore failed: ' + err.message);
+        btn.disabled = false;
+        btn.textContent = 'Restore';
+      }
+    });
+  });
+}
+
+// -------- Admin toggle (global, not per-PDF) --------
+function setAdminMode(on) {
+  document.body.classList.toggle('show-admin', on);
+  $('#adminToggleBtn').classList.toggle('active', on);
+  try { localStorage.setItem('cues_showAdmin', on ? '1' : '0'); } catch {}
+  // toolbar height may change → reposition floating chrome
+  setTimeout(() => { positionPageNav(); positionSidebar(); }, 0);
+}
+$('#adminToggleBtn').addEventListener('click', () => {
+  const isOn = document.body.classList.contains('show-admin');
+  setAdminMode(!isOn);
+});
+// initial state — default ON so users can open a PDF; OFF once they explicitly hide.
+try {
+  const stored = localStorage.getItem('cues_showAdmin');
+  setAdminMode(stored == null ? true : stored === '1');
+} catch { setAdminMode(true); }
+
+renderDepartments();
+updateClipboardHint();
+// Kick off: check session cookie → if authed, boot into shows list + deep link.
+checkAuth();
+</script>
+</body>
+</html>
