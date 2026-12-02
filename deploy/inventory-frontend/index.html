@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#b8252f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>TLT Inventory</title>
+<!--
+  TLT Inventory SPA — slice 1 (search, item pages, edit, audit-by-use, offline queue).
+  Backend: wordpress/plugins/tlt-inventory/tlt-inventory.php  (REST: /wp-json/inventory/v1/)
+  Deployed to /inventory/index.html. Label links /i/<code> serve this same file.
+  Design: _planning/INVENTORY_PLAN.md
+-->
+<style>
+  :root {
+    --accent: #b8252f; --accent-dark: #8f1b23; --ink: #272727; --muted: #6b7280;
+    --soft: #f3f4f6; --line: #e5e7eb; --ok: #15803d; --warn: #b45309;
+    --radius: 12px; --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink);
+    font: 16px/1.4 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .hidden { display: none !important; }
+
+  /* ---------- top bar ---------- */
+  header { position: sticky; top: 0; z-index: 20; background: var(--accent); color: #fff;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px; }
+  .bar { display: flex; align-items: center; gap: 10px; }
+  .bar h1 { font-size: 18px; margin: 0; flex: 1; font-weight: 600; letter-spacing: .2px; }
+  .bar .back { background: none; border: 0; color: #fff; font-size: 22px; padding: 0 6px 0 0; }
+  .bar .home { background: rgba(255,255,255,.18); border: 0; color: #fff; border-radius: 10px; width: 36px; height: 34px;
+    display: grid; place-items: center; padding: 0; flex: 0 0 auto; }
+  .pill { background: rgba(255,255,255,.2); border-radius: 999px; padding: 2px 10px; font-size: 13px; }
+  .search { margin-top: 10px; position: relative; }
+  .search input { width: 100%; border: 0; border-radius: 10px; padding: 11px 38px 11px 12px; font-size: 17px;
+    color: var(--ink); background: #fff; -webkit-appearance: none; appearance: none; }
+  .search input::-webkit-search-cancel-button { display: none; }
+  .search .clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    border: 0; background: none; font-size: 20px; color: var(--muted); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: 0 0 auto; border: 1px solid rgba(255,255,255,.6); background: transparent; color: #fff;
+    border-radius: 999px; padding: 5px 12px; font-size: 14px; white-space: nowrap; }
+  .chip.on { background: #fff; color: var(--accent); border-color: #fff; font-weight: 600; }
+
+  main { padding: 12px 12px calc(80px + var(--safe-b)); max-width: 1100px; margin: 0 auto; }
+
+  /* ---------- results grid ---------- */
+  .meta { color: var(--muted); font-size: 14px; margin: 2px 2px 10px; display: flex; justify-content: space-between; gap: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #fff;
+    text-align: left; padding: 0; display: flex; flex-direction: column; }
+  .card .ph { aspect-ratio: 1; background: var(--soft) center/cover no-repeat; position: relative; }
+  .card .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .ph .noimg { position: absolute; inset: 0; display: grid; place-items: center; color: #9ca3af; font-size: 13px; }
+  .card .badge { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.6); color: #fff;
+    font-size: 11px; border-radius: 6px; padding: 1px 6px; text-transform: capitalize; }
+  .card .unv { position: absolute; right: 6px; top: 6px; background: var(--warn); color: #fff;
+    font-size: 11px; border-radius: 6px; padding: 1px 6px; }
+  .card .txt { padding: 8px 9px 10px; }
+  .card .nm { font-size: 14px; font-weight: 600; line-height: 1.25; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .sub { font-size: 12px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .more { display: block; margin: 16px auto; }
+
+  /* ---------- item page ---------- */
+  .carousel { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; margin: -12px -12px 12px;
+    background: #111; scrollbar-width: none; }
+  .carousel::-webkit-scrollbar { display: none; }
+  .carousel img { flex: 0 0 100%; width: 100%; max-height: 62vh; object-fit: contain; scroll-snap-align: center; background: #111; }
+  .dots { text-align: center; margin: -6px 0 10px; color: var(--muted); font-size: 13px; }
+  h2.title { font-size: 22px; margin: 4px 0 6px; line-height: 1.2; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .tag { background: var(--soft); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .tag b { font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; margin-right: 4px; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0 16px; font-size: 15px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; white-space: pre-wrap; }
+  .box { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin: 12px 0; }
+  .box h3 { margin: 0 0 8px; font-size: 15px; }
+  .hist { font-size: 14px; color: var(--muted); }
+  .hist div { padding: 4px 0; border-top: 1px solid var(--soft); }
+  .hist div:first-child { border-top: 0; }
+  .verify { display: flex; align-items: center; gap: 10px; background: #fff7ed; border: 1px solid #fed7aa;
+    border-radius: var(--radius); padding: 10px 12px; margin: 10px 0; font-size: 14px; }
+  .verify.ok { background: #f0fdf4; border-color: #bbf7d0; }
+
+  /* ---------- buttons / forms ---------- */
+  .btn { border: 0; border-radius: 10px; padding: 11px 16px; font-weight: 600; background: var(--accent); color: #fff; }
+  .btn:active { background: var(--accent-dark); }
+  .btn.ghost { background: var(--soft); color: var(--ink); }
+  .btn.small { padding: 7px 12px; font-size: 14px; }
+  .btn:disabled { opacity: .5; }
+  label.f { display: block; margin: 10px 0; font-size: 14px; color: var(--muted); }
+  label.f input, label.f select, label.f textarea { display: block; width: 100%; margin-top: 4px; padding: 10px;
+    border: 1px solid #d1d5db; border-radius: 10px; font-size: 16px; color: var(--ink); background: #fff; }
+  label.f textarea { min-height: 90px; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+
+  /* ---------- login ---------- */
+  .login { max-width: 360px; margin: 14vh auto 0; padding: 0 20px; text-align: center; }
+  .login .logo { width: 64px; height: 64px; border-radius: 16px; background: var(--accent); color: #fff;
+    display: grid; place-items: center; font-weight: 800; font-size: 22px; margin: 0 auto 14px; }
+  .login input { width: 100%; padding: 13px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 17px; margin: 14px 0 10px; }
+  .login .btn { width: 100%; }
+  .err { color: var(--accent); font-size: 14px; min-height: 20px; margin-top: 8px; }
+
+  /* ---------- toast / sync ---------- */
+  .toast { position: fixed; left: 50%; bottom: calc(20px + var(--safe-b)); transform: translateX(-50%);
+    background: #111; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 50;
+    max-width: 90vw; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  .sync { position: fixed; right: 12px; bottom: calc(14px + var(--safe-b)); z-index: 40; background: var(--warn);
+    color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  .progress { height: 8px; background: var(--soft); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+  .progress > div { height: 100%; background: var(--ok); }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+
+  /* ---------- photo manager ---------- */
+  .pm { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .pm .p { position: relative; border-radius: 10px; overflow: hidden; background: var(--soft); aspect-ratio: 1; }
+  .pm .p img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pm .p .main { position: absolute; left: 4px; top: 4px; background: var(--accent); color: #fff; font-size: 11px;
+    border-radius: 6px; padding: 1px 6px; }
+  .pm .p .ops { position: absolute; inset: auto 0 0 0; display: flex; background: rgba(0,0,0,.55); }
+  .pm .p .ops button { flex: 1; border: 0; background: none; color: #fff; font-size: 12px; padding: 6px 0; }
+  .pm .add { border: 2px dashed #d1d5db; border-radius: 10px; background: #fff; aspect-ratio: 1; color: var(--muted);
+    font-size: 14px; display: grid; place-items: center; text-align: center; }
+  .pm .busy { opacity: .45; pointer-events: none; }
+  .btn.danger { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+  .removed { background: #fef2f2; border: 1px solid #fecaca; border-radius: var(--radius); padding: 10px 12px; margin: 10px 0;
+    display: flex; align-items: center; gap: 10px; font-size: 14px; }
+
+  /* ---------- modal ---------- */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet { background: #fff; width: 100%; max-width: 520px; border-radius: 16px 16px 0 0; padding: 18px 16px calc(18px + var(--safe-b));
+    max-height: 90vh; overflow: auto; }
+  @media (min-width: 700px) { .modal { align-items: center; } .sheet { border-radius: 16px; } }
+  .sheet h3 { margin: 0 0 6px; }
+  .opt { display: flex; gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; }
+  .opt input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .warn { color: var(--accent); font-size: 14px; margin: 8px 0; }
+  @media (min-width: 700px) { .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
+  /* ---------- edit form ---------- */
+  .ef .fld { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--soft); }
+  @media (min-width: 640px) { .ef .fld { grid-template-columns: 150px 1fr; align-items: start; } .ef .fl { padding-top: 8px; } }
+  .ef .fl { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .ef .ti { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 16px; background: #fff; text-align: left; }
+  .ef .money { max-width: 160px; }
+  .chipset { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ochip { border: 1px solid #d1d5db; background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+  .ochip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .ochip.add { border-style: dashed; color: var(--muted); }
+  .vchip { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 999px; padding: 5px 4px 5px 11px; font-size: 14px; }
+  .vchip button { border: 0; background: rgba(0,0,0,.08); border-radius: 999px; width: 22px; height: 22px; line-height: 20px; padding: 0; font-size: 15px; }
+  .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); display: inline-block; flex: 0 0 auto; }
+  .hint { font-size: 13px; color: #9ca3af; }
+  .linkbtn { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 4px 0; text-align: left; }
+  .pickbtn { min-height: 44px; }
+  .stepper { display: inline-flex; border: 1px solid #d1d5db; border-radius: 10px; overflow: hidden; }
+  .stepper button { width: 46px; border: 0; background: var(--soft); font-size: 22px; }
+  .stepper input { width: 64px; border: 0; text-align: center; font-size: 18px; }
+  .dims { display: grid; gap: 8px; }
+  .dim { display: flex; align-items: center; gap: 6px; }
+  .dim .dl { width: 56px; font-size: 14px; color: var(--muted); }
+  .dim label { display: inline-flex; align-items: center; border: 1px solid #d1d5db; border-radius: 10px; padding-right: 8px; background: #fff; }
+  .dim input { width: 48px; border: 0; border-radius: 10px; padding: 9px 4px 9px 10px; font-size: 16px; text-align: right; }
+  .dim i { font-style: normal; color: var(--muted); font-size: 13px; }
+  .dim select { border: 1px solid #d1d5db; border-radius: 10px; padding: 9px 6px; font-size: 16px; background: #fff; }
+  .tog { position: relative; display: inline-block; width: 50px; height: 30px; }
+  .tog input { opacity: 0; width: 0; height: 0; }
+  .tog span { position: absolute; inset: 0; background: #d1d5db; border-radius: 99px; transition: .15s; }
+  .tog span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; background: #fff; border-radius: 50%; transition: .15s; }
+  .tog input:checked + span { background: var(--ok); }
+  .tog input:checked + span::after { transform: translateX(20px); }
+  .actions.sticky { position: sticky; bottom: 0; background: #fff; padding: 12px 0 calc(8px + var(--safe-b)); margin-top: 8px; }
+  .picker { display: flex; flex-direction: column; height: 80vh; }
+  .pk-q { width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 17px; margin: 12px 0 8px; }
+  .pk-sel { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .pk-list { flex: 1; overflow-y: auto; margin: 0 -4px; }
+  .pk-row { display: flex; width: 100%; align-items: center; gap: 10px; border: 0; background: none; padding: 12px 8px;
+    border-bottom: 1px solid var(--soft); font-size: 16px; text-align: left; }
+  .pk-row.on { font-weight: 600; }
+  .pk-row .ck { width: 20px; color: var(--accent); font-weight: 700; }
+  .pk-row .ct { color: #9ca3af; font-size: 13px; }
+  .pk-row.add { color: var(--accent); font-weight: 600; }
+  /* ---------- filters ---------- */
+  .fchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .fchip { border: 0; background: #fdecee; color: var(--accent-dark); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
+  .fchip b { font-weight: 600; }
+  .fchip.clear { background: none; color: var(--muted); text-decoration: underline; }
+  .fsheet { display: flex; flex-direction: column; height: 88vh; padding-bottom: 0; }
+  .fhead { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--soft); }
+  .fbody { flex: 1; overflow-y: auto; padding: 4px 0 10px; }
+  .ffoot { padding: 10px 0 calc(12px + var(--safe-b)); border-top: 1px solid var(--soft); }
+  .fsec { padding: 12px 0; border-bottom: 1px solid var(--soft); }
+  .fsec-h { font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+  .fsec-n { background: var(--accent); color: #fff; border-radius: 99px; font-size: 11px; padding: 1px 7px; margin-left: 4px; }
+  .ochip .oc { color: #9ca3af; font-size: 12px; margin-left: 4px; }
+  .ochip.on .oc { color: rgba(255,255,255,.8); }
+  .ochip .sw { margin-right: 5px; vertical-align: -2px; }
+  .frange { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .frange .dl { width: 56px; font-size: 14px; color: var(--muted); }
+  .frange input { width: 100px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 16px; }
+</style>
+</head>
+<body>
+
+<div id="login" class="login hidden">
+  <div class="logo">TLT</div>
+  <h2 style="margin:0 0 4px">Inventory</h2>
+  <div style="color:var(--muted);font-size:14px">Sign in with your Callboard password</div>
+  <form id="loginForm">
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+    <button class="btn" type="submit">Sign in</button>
+    <div class="err" id="loginErr"></div>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <div class="bar">
+      <button class="back hidden" id="backBtn" aria-label="Back">‹</button>
+      <button class="home" id="homeBtn" aria-label="Inventory home" title="Inventory home">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>
+      </button>
+      <h1 id="title">Inventory</h1>
+      <button class="pill hidden" id="doneBtn" style="border:0;color:#fff;font-weight:600;padding:5px 14px">Done</button>
+      <span class="pill" id="who"></span>
+    </div>
+    <div id="searchWrap">
+      <div class="search">
+        <input id="q" type="search" placeholder="Search props, costumes, tools…" autocomplete="off" enterkeyhint="search">
+        <button class="clear hidden" id="qClear" aria-label="Clear">×</button>
+      </div>
+      <div class="chips" id="cats"></div>
+    </div>
+  </header>
+  <main id="view"></main>
+</div>
+
+<button class="sync hidden" id="syncBadge"></button>
+
+<script>
+(() => {
+'use strict';
+
+/* =========================================================================
+ * API — Callboard-style route table + fetch wrapper.
+ * ========================================================================= */
+const API_BASE = '/wp-json/inventory/v1';
+const LS = { token: 'tltInv.token', user: 'tltInv.user', catalog: 'tltInv.catalog', queue: 'tltInv.queue' };
+let token = localStorage.getItem(LS.token) || '';
+let me = JSON.parse(localStorage.getItem(LS.user) || 'null');
+
+class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+
+async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch(API_BASE + path, {
+      method,
+      headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { 'X-Inv-Token': token } : {}),
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+    });
+  } catch (e) {
+    throw new ApiError('offline', 0);           // network failure → caller may queue
+  }
+  let json = null;
+  try { json = await res.json(); } catch (_) {}
+  if (res.status === 401 && path !== '/login') { signOut(); throw new ApiError('Please sign in again.', 401); }
+  if (!res.ok || !json || json.ok === false) throw new ApiError((json && json.message) || ('Error ' + res.status), res.status);
+  return json.data;
+}
+
+// Photo upload (multipart). Not queued offline — a photo needs a connection.
+async function upload(path, fields) {
+  const fd = new FormData();
+  Object.entries(fields).forEach(([k, v]) => v != null && fd.append(k, v));
+  let res;
+  try {
+    res = await fetch(API_BASE + path, { method: 'POST', headers: { 'X-Inv-Token': token }, body: fd });
+  } catch (e) { throw new ApiError('No connection — photos need signal to upload.', 0); }
+  let json = null; try { json = await res.json(); } catch (_) {}
+  if (res.status === 401) { signOut(); throw new ApiError('Please sign in again.', 401); }
+  if (!res.ok || !json || json.ok === false) throw new ApiError((json && json.message) || ('Upload failed (' + res.status + ')'), res.status);
+  return json.data;
+}
+
+// Shrink a phone photo before upload (12 MP → ~2000px JPEG) so uploads are quick on bad signal.
+async function shrink(file, max = 2000) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+    return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+  } catch (_) { return file; }   // browser can't decode it here — let the server try
+}
+
+function pickPhoto() {
+  return new Promise(resolve => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => resolve(inp.files[0] || null);
+    inp.click();
+  });
+}
+
+/* =========================================================================
+ * Offline queue — writes made with no signal are kept on the phone and sent
+ * when the connection comes back. Never silently dropped.
+ * ========================================================================= */
+let queue = JSON.parse(localStorage.getItem(LS.queue) || '[]');
+const saveQueue = () => { localStorage.setItem(LS.queue, JSON.stringify(queue)); renderSyncBadge(); };
+
+async function write(method, path, body, label) {
+  try {
+    return await api(method, path, body);
+  } catch (e) {
+    if (e.status === 0) {
+      queue.push({ method, path, body, label, at: Date.now() });
+      saveQueue();
+      toast('No signal — saved on this phone, will send when you reconnect.');
+      return null;
+    }
+    throw e;
+  }
+}
+
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !queue.length || !token) return;
+  flushing = true;
+  const keep = [];
+  for (const job of queue) {
+    if (job.failed) { keep.push(job); continue; }
+    try { await api(job.method, job.path, job.body); }
+    catch (e) {
+      if (e.status === 0) { keep.push(job); }                     // still offline
+      else { job.failed = e.message; keep.push(job); }           // server said no — needs a human
+    }
+  }
+  queue = keep; saveQueue(); flushing = false;
+  if (!queue.length) { toast('Synced.'); loadCatalog(true); }
+}
+window.addEventListener('online', flushQueue);
+setInterval(flushQueue, 30000);
+
+function renderSyncBadge() {
+  const b = $('#syncBadge');
+  if (!queue.length) { b.classList.add('hidden'); return; }
+  const bad = queue.filter(j => j.failed).length;
+  b.textContent = bad ? `${bad} couldn't sync — tap` : `${queue.length} waiting to sync`;
+  b.classList.remove('hidden');
+}
+document.addEventListener('click', e => {
+  if (e.target.id !== 'syncBadge') return;
+  const bad = queue.filter(j => j.failed);
+  if (!bad.length) { flushQueue(); return; }
+  const msg = bad.map(j => `• ${j.label || j.path}: ${j.failed}`).join('\n');
+  if (confirm(`These changes were rejected by the server:\n\n${msg}\n\nDiscard them?`)) {
+    queue = queue.filter(j => !j.failed); saveQueue();
+  }
+});
+
+/* =========================================================================
+ * Helpers
+ * ========================================================================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+let toastTimer;
+function toast(msg) {
+  let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+}
+const CAT_LABEL = { prop:'Props', costume:'Costumes', scenic:'Scenic', furniture:'Furniture', tool:'Tools',
+  lighting:'Lighting', audio:'Audio', asset:'Assets', script:'Scripts' };
+const COND_LABEL = { new:'New', very_good:'Very good', good:'Good', distressed:'Distressed', damaged:'Damaged', poor:'Poor' };
+const canEdit = () => me && (me.level === 'editor' || me.level === 'admin');
+const fmtDate = s => s ? new Date(s.replace(' ', 'T')).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }) : '';
+
+/* =========================================================================
+ * Catalog — whole inventory cached on the phone; search runs locally.
+ * Row shape from /catalog: [id, name, category, tags[], location_id, status, thumb, verified, public_rental, qty]
+ * ========================================================================= */
+let cat = JSON.parse(localStorage.getItem(LS.catalog) || 'null');   // { v, photoBase, locations, items }
+let index = [];
+
+function buildIndex() {
+  if (!cat) { index = []; return; }
+  index = cat.items.map(r => {
+    const loc = r[4] && cat.locations[r[4]];
+    const tagText = r[3].map(t => t.split(':').slice(1).join(':')).join(' ');
+    const hay = (r[1] + ' ' + tagText + ' ' + CAT_LABEL[r[2]] + ' ' + (loc ? loc.join(' ') : '')).toLowerCase();
+    const name = r[1].toLowerCase();
+    return { r, hay, words: hay.split(/[^a-z0-9]+/).filter(Boolean), name, fv: facetValues(r),
+             sortKey: name.replace(/^[^a-z0-9]+/, '') };   // '"Betsy" Dish' sorts under B
+  });
+  index.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+}
+
+async function loadCatalog(force) {
+  try {
+    const d = await api('GET', '/catalog' + (cat && !force ? '?v=' + encodeURIComponent(cat.v) : ''));
+    if (!d.unchanged) {
+      cat = d;
+      try { localStorage.setItem(LS.catalog, JSON.stringify(cat)); } catch (_) { /* storage full: keep in memory */ }
+      buildIndex();
+      if (route().name === 'list') renderList();
+    }
+  } catch (e) {
+    if (e.status === 0 && cat) toast('Offline — showing the copy saved on this phone.');
+    else if (e.status !== 401) toast(e.message);
+  }
+}
+
+// One-edit typo tolerance for longer words ("candlestik" still finds candlestick).
+function near(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+/** Text search + type (+ filters unless raw). raw=true returns index entries, unfiltered by facets. */
+function search(q, category, raw) {
+  const toks = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const out = [];
+  for (const e of index) {
+    if (category && e.r[2] !== category) continue;
+    if (!raw && !passes(e)) continue;
+    let score = 0, ok = true;
+    for (const t of toks) {
+      if (e.name.includes(t)) { score += e.name.startsWith(t) ? 6 : 4; continue; }
+      if (e.hay.includes(t)) { score += 2; continue; }
+      if (t.length >= 5 && e.words.some(w => near(t, w.slice(0, t.length + 1)) || near(t, w))) { score += 1; continue; }
+      ok = false; break;
+    }
+    if (ok) out.push([score, e]);
+  }
+  if (toks.length) out.sort((a, b) => b[0] - a[0] || a[1].sortKey.localeCompare(b[1].sortKey));
+  return out.map(x => raw ? x[1] : x[1].r);
+}
+
+/* =========================================================================
+ * Filters — every field is filterable. Within one field, picks are OR
+ * ("Red or Blue"); across fields they're AND ("Red" and "1950s").
+ * Counts next to each option show how many items you'd get.
+ * ========================================================================= */
+const FACETS = [
+  { k: 'kind',     label: 'Sub type' },
+  { k: 'theme',    label: 'Theme' },
+  { k: 'era',      label: 'Era',        order: () => ERAS },
+  { k: 'color',    label: 'Color',      sw: true },
+  { k: 'material', label: 'Material' },
+  { k: 'show',     label: 'Show specific' },
+  { k: 'size',     label: 'Costume size' },
+  { k: 'fit',      label: 'Fits',       order: () => FITS },
+  { k: 'loc',      label: 'Location' },
+  { k: 'cond',     label: 'Condition',  order: () => Object.keys(COND_LABEL), name: v => COND_LABEL[v] || v },
+  { k: 'status',   label: 'Verified',   order: () => ['yes', 'no'], name: v => v === 'yes' ? 'Verified' : 'Not yet verified' },
+  { k: 'photo',    label: 'Photo',      order: () => ['yes', 'no'], name: v => v === 'yes' ? 'Has photo' : 'No photo' },
+  { k: 'rental',   label: 'Public rental', order: () => ['yes', 'no'], name: v => v === 'yes' ? 'On public rentals' : 'Not on rentals' },
+];
+const DIMS = [['length', 'Length', 11], ['width', 'Width', 12], ['height', 'Height', 13]];
+const filt = { f: {}, dim: {} };    // f: facet -> Set(values); dim: axis -> [minIn, maxIn]
+
+function facetValues(r) {
+  const fv = { kind: [], theme: [], era: [], color: [], material: [], show: [], size: [], fit: [] };
+  r[3].forEach(s => {
+    const i = s.indexOf(':'), t = s.slice(0, i), v = s.slice(i + 1);
+    if (!fv[t]) return;
+    (t === 'size' || t === 'fit' ? v.split(/\s*,\s*/) : [v]).forEach(x => x && fv[t].push(x));
+  });
+  fv.loc = r[4] ? [String(r[4])] : [];
+  fv.cond = r[10] ? [r[10]] : [];
+  fv.status = [r[7] ? 'yes' : 'no'];
+  fv.photo = [r[6] ? 'yes' : 'no'];
+  fv.rental = [r[8] ? 'yes' : 'no'];
+  return fv;
+}
+
+const activeCount = () => Object.values(filt.f).filter(s => s.size).length + Object.values(filt.dim).filter(Boolean).length;
+
+function passes(e, skip) {
+  for (const k in filt.f) {
+    const set = filt.f[k];
+    if (k === skip || !set.size) continue;
+    if (!e.fv[k].some(v => set.has(v))) return false;
+  }
+  for (const [axis, , col] of DIMS) {
+    const rng = filt.dim[axis]; if (!rng) continue;
+    const x = e.r[col];
+    if (x == null) return false;
+    if (rng[0] != null && x < rng[0] - 0.001) return false;
+    if (rng[1] != null && x > rng[1] + 0.001) return false;
+  }
+  return true;
+}
+
+function clearFilters() { filt.f = {}; filt.dim = {}; }
+
+// "2' 6\"", "2'6", "30", "30\"", "2.5'", "2 ft" → inches. Plain numbers are inches.
+function parseLen(s) {
+  s = String(s || '').trim().toLowerCase().replace(/’/g, "'").replace(/[”“]/g, '"');
+  if (!s) return null;
+  const m = s.match(/^(?:(\d+(?:\.\d+)?)\s*(?:'|ft|feet|foot))?\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in|inch|inches)?)?$/);
+  if (!m || (m[1] == null && m[2] == null)) return NaN;
+  return (m[1] ? parseFloat(m[1]) * 12 : 0) + (m[2] ? parseFloat(m[2]) : 0);
+}
+
+function facetLabel(k, v) {
+  const f = FACETS.find(x => x.k === k);
+  if (k === 'loc') { const l = cat && cat.locations[v]; return l ? (l[0] + (l[2] ? ' — ' + l[2] : '')) : v; }
+  return f && f.name ? f.name(v) : v;
+}
+
+/** Active filters as removable chips above the results. */
+function activeChipsHtml() {
+  const chips = [];
+  FACETS.forEach(f => (filt.f[f.k] || new Set()).forEach(v =>
+    chips.push(`<button class="fchip" data-rmf="${f.k}" data-v="${esc(v)}"><b>${esc(f.label)}:</b> ${esc(facetLabel(f.k, v))} ×</button>`)));
+  DIMS.forEach(([axis, label]) => {
+    const r = filt.dim[axis]; if (!r) return;
+    const txt = r[0] != null && r[1] != null ? `${fmtInches(r[0]) || 0}–${fmtInches(r[1])}` : r[0] != null ? `≥ ${fmtInches(r[0])}` : `≤ ${fmtInches(r[1])}`;
+    chips.push(`<button class="fchip" data-rmd="${axis}"><b>${label}:</b> ${esc(txt)} ×</button>`);
+  });
+  return chips.length ? `<div class="fchips">${chips.join('')}<button class="fchip clear" data-clearf="1">Clear all</button></div>` : '';
+}
+
+/** The filter sheet. Re-renders in place as you tap; "Show N items" applies. */
+function openFilters() {
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="sheet fsheet"><div class="fhead"><h3 style="flex:1;margin:0">Filters</h3>
+      <button class="linkbtn" id="fClear">Clear all</button></div>
+    <div class="fbody" id="fBody"></div>
+    <div class="ffoot"><button class="btn" id="fApply" style="width:100%"></button></div></div>`;
+  document.body.appendChild(m);
+  const body = m.querySelector('#fBody');
+  const base = () => search(state.q, state.cat, true);   // text + type only; facets applied below
+
+  const draw = () => {
+    const keep = body.scrollTop;
+    const pool = base();
+    const results = pool.filter(e => passes(e)).length;
+    body.innerHTML = FACETS.map(f => {
+      const counts = new Map();
+      pool.forEach(e => { if (passes(e, f.k)) e.fv[f.k].forEach(v => counts.set(v, (counts.get(v) || 0) + 1)); });
+      const sel = filt.f[f.k] || new Set();
+      let opts = f.order ? f.order().filter(v => counts.get(v) || sel.has(v))
+                         : [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || facetLabel(f.k, a).localeCompare(facetLabel(f.k, b)));
+      [...sel].forEach(v => { if (!opts.includes(v)) opts.unshift(v); });
+      if (!opts.length) return '';
+      const LIMIT = 10;
+      const shown = f.order ? opts : [...sel].concat(opts.filter(v => !sel.has(v))).slice(0, Math.max(LIMIT, sel.size));
+      return `<div class="fsec"><div class="fsec-h">${esc(f.label)}${sel.size ? ` <span class="fsec-n">${sel.size}</span>` : ''}</div><div class="chipset">
+        ${shown.map(v => `<button class="ochip ${sel.has(v) ? 'on' : ''}" data-fk="${f.k}" data-v="${esc(v)}">${f.sw ? swatch(v) : ''}${esc(facetLabel(f.k, v))}
+          <span class="oc">${counts.get(v) || 0}</span></button>`).join('')}
+        ${!f.order && opts.length > shown.length ? `<button class="ochip add" data-more="${f.k}">All ${opts.length}…</button>` : ''}
+      </div></div>`;
+    }).join('') + `<div class="fsec"><div class="fsec-h">Dimensions <span class="hint">e.g. 2' 6" or 30 (inches)</span></div>
+      ${DIMS.map(([axis, label]) => { const r = filt.dim[axis] || [];
+        return `<div class="frange" data-axis="${axis}"><span class="dl">${label}</span>
+          <input class="fmin" placeholder="min" value="${r[0] != null ? esc(fmtInches(r[0])) : ''}">
+          <span>to</span><input class="fmax" placeholder="max" value="${r[1] != null ? esc(fmtInches(r[1])) : ''}"></div>`; }).join('')}
+      </div>`;
+    m.querySelector('#fApply').textContent = `Show ${results.toLocaleString()} item${results === 1 ? '' : 's'}`;
+    body.scrollTop = keep;
+  };
+
+  const toggle = (k, v) => {
+    const s = filt.f[k] || (filt.f[k] = new Set());
+    s.has(v) ? s.delete(v) : s.add(v);
+  };
+  body.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.fk) { toggle(b.dataset.fk, b.dataset.v); draw(); return; }
+    if (b.dataset.more) {
+      const k = b.dataset.more, f = FACETS.find(x => x.k === k), pool = base(), counts = new Map();
+      pool.forEach(e2 => { if (passes(e2, k)) e2.fv[k].forEach(v => counts.set(v, (counts.get(v) || 0) + 1)); });
+      const byLabel = new Map([...counts.keys()].map(v => [facetLabel(k, v), v]));
+      const picked = await pickFrom({ title: f.label, allowNew: false, sw: !!f.sw,
+        options: [...counts.entries()].map(([v, n]) => [facetLabel(k, v), n]).sort((a, c) => c[1] - a[1] || a[0].localeCompare(c[0])),
+        selected: [...(filt.f[k] || [])].map(v => facetLabel(k, v)) });
+      if (picked) filt.f[k] = new Set(picked.map(l => byLabel.get(l) || l));
+      draw();
+    }
+  });
+  body.addEventListener('change', e => {
+    const row = e.target.closest('.frange'); if (!row) return;
+    const lo = parseLen(row.querySelector('.fmin').value), hi = parseLen(row.querySelector('.fmax').value);
+    if (Number.isNaN(lo) || Number.isNaN(hi)) { toast('Use something like 2\' 6" or 30'); return; }
+    filt.dim[row.dataset.axis] = lo == null && hi == null ? null : [lo, hi];
+    draw();
+  });
+  const close = () => { m.remove(); state.shown = 60; listScroll = 0; renderList(); window.scrollTo(0, 0); };
+  m.querySelector('#fClear').onclick = () => { clearFilters(); draw(); };
+  m.querySelector('#fApply').onclick = () => { const a = document.activeElement; if (a && a.blur) a.blur(); setTimeout(close, 0); };
+  m.addEventListener('click', e => { if (e.target === m) close(); });
+  draw();
+}
+
+
+/* =========================================================================
+ * Routing (hash): #/  ·  #/item/123  ·  #/item/123/edit
+ * ========================================================================= */
+function route() {
+  const h = location.hash.replace(/^#\/?/, '');
+  let m;
+  if ((m = h.match(/^item\/(\d+)\/edit$/))) return { name: 'edit', id: +m[1] };
+  if ((m = h.match(/^item\/(\d+)$/))) return { name: 'item', id: +m[1] };
+  return { name: 'list' };
+}
+window.addEventListener('hashchange', render);
+// Navigation: opening an item from the list adds ONE history step; edit screens
+// replace it instead of stacking more. "Done" (or ‹) on an item goes straight
+// back to the list with the search + scroll position intact.
+let openedFromList = false;
+const go = (hash, replace) => replace ? location.replace(hash) : (location.hash = hash);
+function backToList() {
+  if (openedFromList) { openedFromList = false; history.back(); }
+  else location.replace('#/');
+}
+$('#backBtn').addEventListener('click', () => {
+  const r = route();
+  if (r.name === 'edit') go('#/item/' + r.id, true); else backToList();
+});
+$('#doneBtn').addEventListener('click', backToList);
+// Home: from anywhere, back to the main inventory page with search + filters cleared.
+$('#homeBtn').addEventListener('click', () => {
+  const r = route();
+  if (r.name === 'edit' && !confirm('Leave without saving your changes?')) return;
+  state.q = ''; state.cat = ''; clearFilters(); state.shown = 60; listScroll = 0;
+  $('#q').value = ''; $('#qClear').classList.add('hidden');
+  if (r.name === 'list') { renderList(); window.scrollTo(0, 0); return; }
+  backToList();
+});
+
+function render() {
+  const r = route();
+  const inList = r.name === 'list';
+  $('#searchWrap').classList.toggle('hidden', !inList);
+  $('#backBtn').classList.toggle('hidden', inList);
+  $('#doneBtn').classList.toggle('hidden', r.name !== 'item');
+  $('#who').classList.toggle('hidden', !inList);
+  if (inList) openedFromList = false;
+  if (inList) { $('#title').textContent = 'Inventory'; renderList(); }
+  else if (r.name === 'item') renderItem(r.id);
+  else if (r.name === 'edit') renderEdit(r.id);
+  window.scrollTo(0, inList ? listScroll : 0);
+}
+
+/* =========================================================================
+ * List view
+ * ========================================================================= */
+const state = { q: '', cat: '', shown: 60 };
+let listScroll = 0;
+window.addEventListener('scroll', () => { if (route().name === 'list') listScroll = window.scrollY; }, { passive: true });
+
+function renderCats() {
+  const counts = {};
+  (cat ? cat.items : []).forEach(r => counts[r[2]] = (counts[r[2]] || 0) + 1);
+  const keys = Object.keys(CAT_LABEL).filter(k => counts[k]);
+  const n = activeCount();
+  $('#cats').innerHTML =
+    `<button class="chip ${n ? 'on' : ''}" data-filters="1">☰ Filters${n ? ' (' + n + ')' : ''}</button>` +
+    `<button class="chip ${!state.cat ? 'on' : ''}" data-cat="">All</button>` +
+    keys.map(k => `<button class="chip ${state.cat === k ? 'on' : ''}" data-cat="${k}">${CAT_LABEL[k]}</button>`).join('');
+}
+$('#cats').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  if (b.dataset.filters) { openFilters(); return; }
+  state.cat = b.dataset.cat;
+  state.shown = 60; listScroll = 0; renderList(); window.scrollTo(0, 0);
+});
+
+let qTimer;
+$('#q').addEventListener('input', e => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(() => { state.q = e.target.value; state.shown = 60; listScroll = 0; renderList(); window.scrollTo(0, 0); }, 120);
+  $('#qClear').classList.toggle('hidden', !e.target.value);
+});
+$('#qClear').addEventListener('click', () => { $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); });
+
+function thumbUrl(file) { return file ? cat.photoBase + file : ''; }
+
+function card(r) {
+  const loc = r[4] && cat.locations[r[4]];
+  const where = loc ? (loc[1] || loc[0]) : '';
+  return `<button class="card" data-id="${r[0]}">
+    <div class="ph">${r[6] ? `<img loading="lazy" src="${esc(thumbUrl(r[6]))}" alt="">` : '<div class="noimg">No photo</div>'}
+      <span class="badge">${esc((CAT_LABEL[r[2]] || r[2]).replace(/s$/, ''))}</span>
+      ${r[7] ? '' : '<span class="unv">unverified</span>'}</div>
+    <div class="txt"><div class="nm">${esc(r[1])}</div><div class="sub">${esc([where, r[9] > 1 ? '×' + r[9] : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div>
+  </button>`;
+}
+
+function renderList() {
+  renderCats();
+  const v = $('#view');
+  if (!cat) { v.innerHTML = '<div class="empty">Loading inventory…</div>'; return; }
+  const res = search(state.q, state.cat);
+  const total = cat.items.length, verified = cat.items.filter(r => r[7]).length;
+  const pct = total ? Math.round(verified / total * 100) : 0;
+  v.innerHTML = `
+    <div class="meta"><span>${res.length.toLocaleString()} item${res.length === 1 ? '' : 's'}</span>
+      <span>${pct}% verified</span></div>
+    ${activeChipsHtml()}
+    ${state.q || state.cat || activeCount() ? '' : `<div class="progress" title="${verified} of ${total} verified"><div style="width:${pct}%"></div></div><div style="height:12px"></div>`}
+    ${res.length ? `<div class="grid">${res.slice(0, state.shown).map(card).join('')}</div>` : `<div class="empty">Nothing matches. ${activeCount() ? 'Try removing a filter.' : 'Try fewer words.'}</div>`}
+    ${res.length > state.shown ? `<button class="btn ghost more" id="moreBtn">Show more (${(res.length - state.shown).toLocaleString()})</button>` : ''}`;
+  const more = $('#moreBtn');
+  if (more) {
+    more.onclick = () => { state.shown += 120; renderList(); };
+    // auto-load as the button scrolls into view
+    new IntersectionObserver((ents, obs) => { if (ents[0].isIntersecting) { obs.disconnect(); more.click(); } }, { rootMargin: '400px' }).observe(more);
+  }
+}
+$('#view').addEventListener('click', e => {
+  const fc = e.target.closest('.fchip');
+  if (fc) {
+    if (fc.dataset.clearf) clearFilters();
+    else if (fc.dataset.rmd) filt.dim[fc.dataset.rmd] = null;
+    else if (fc.dataset.rmf && filt.f[fc.dataset.rmf]) filt.f[fc.dataset.rmf].delete(fc.dataset.v);
+    state.shown = 60; renderList(); return;
+  }
+  const c = e.target.closest('.card'); if (c) { openedFromList = true; location.hash = '#/item/' + c.dataset.id; }
+});
+
+/* =========================================================================
+ * Item view
+ * ========================================================================= */
+let current = null;
+
+async function fetchItem(id) {
+  try { return await api('GET', '/items/' + id); }
+  catch (e) {
+    if (e.status === 0 && cat) {   // offline: fall back to catalog row
+      const r = cat.items.find(x => x[0] === id);
+      if (r) return { id, name: r[1], category: r[2], tags: r[3].map(s => ({ t: s.split(':')[0], v: s.split(':').slice(1).join(':') })),
+        location: r[4] && cat.locations[r[4]] ? { name: cat.locations[r[4]][0], shorthand: cat.locations[r[4]][1] } : null,
+        qty: r[9], verified_at: r[7] ? 'yes' : null, photos: r[6] ? [{ file_web: r[6].replace('_t.jpg', '.jpg') }] : [],
+        photoBase: cat.photoBase, history: [], labels: [], _offline: true };
+    }
+    throw e;
+  }
+}
+
+async function renderItem(id) {
+  const v = $('#view');
+  v.innerHTML = '<div class="empty">Loading…</div>';
+  let it;
+  try { it = await fetchItem(id); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (route().name !== 'item' || route().id !== id) return;   // user navigated away
+  current = it;
+  $('#title').textContent = CAT_LABEL[it.category] ? CAT_LABEL[it.category].replace(/s$/, '') : 'Item';
+
+  const photos = it.photos || [];
+  const tags = (it.tags || []).filter(t => t.v);
+  const loc = it.location;
+  const facts = [
+    ['Location', loc ? [loc.name, loc.shorthand && loc.shorthand !== loc.name ? `(${loc.shorthand})` : '', loc.description ? '— ' + loc.description : ''].filter(Boolean).join(' ') : '—'],
+    ['Quantity', it.qty],
+    it.item_condition && ['Condition', COND_LABEL[it.item_condition] || it.item_condition],
+    it.sizes && ['Size', it.sizes],
+    it.fit && ['Fits', it.fit],
+    fmtDims(it) && ['Dimensions', fmtDims(it)],
+    (it.manufacturer || it.model_no) && ['Make / model', [it.manufacturer, it.model_no].filter(Boolean).join(' ')],
+    it.origin_show && ['Show specific', it.origin_show],
+    it.rental_price != null && ['Rental price', '$' + Number(it.rental_price).toFixed(2)],
+    it.replacement_cost != null && ['Replacement', '$' + Number(it.replacement_cost).toFixed(2)],
+    ['Public rental', +it.public_rental ? 'Yes' : 'No'],
+    (it.labels || []).length && ['Labels', it.labels.map(l => l.code + (+l.legacy ? ' (old barcode)' : '')).join(', ')],
+  ].filter(Boolean);
+
+  v.innerHTML = `
+    ${photos.length ? `<div class="carousel" id="car">${photos.map(p => `<img src="${esc(it.photoBase + p.file_web)}" alt="" loading="lazy">`).join('')}</div>
+      ${photos.length > 1 ? `<div class="dots" id="dots">1 / ${photos.length}</div>` : ''}` : ''}
+    <h2 class="title">${esc(it.name)}</h2>
+    ${tags.length ? `<div class="tags">${tags.map(t => `<span class="tag"><b>${esc(TAG_LABEL[t.t] || t.t)}</b>${t.t === 'color' ? swatch(t.v) + ' ' : ''}${esc(t.v)}</span>`).join('')}</div>` : ''}
+    ${it.status === 'retired' ? `<div class="removed"><div style="flex:1">Removed — ${esc(REASONS[it.retire_reason] || it.retire_reason)}
+        ${it.retired_by ? ' by ' + esc(it.retired_by) : ''} ${esc(fmtDate(it.retired_at))}. Hidden from search.</div>
+        ${me.level === 'admin' ? '<button class="btn small" id="restoreBtn">Restore</button>' : ''}</div>`
+      : it._offline ? '<div class="verify">Offline — showing the saved summary. Full details load when you reconnect.</div>' : verifyBox(it)}
+    <dl class="facts">${facts.map(([k, val]) => `<dt>${esc(k)}</dt><dd>${esc(val)}</dd>`).join('')}</dl>
+    ${it.notes ? `<div class="box"><h3>Notes</h3><div style="white-space:pre-wrap">${esc(it.notes)}</div></div>` : ''}
+    ${canEdit() && !it._offline ? `<div class="actions"><button class="btn ghost" id="editBtn" style="flex:1">Edit details</button></div>
+      <div class="box"><h3>Photos</h3><div class="pm" id="pm">
+        ${photos.map((p, i) => `<div class="p" data-pid="${p.id}"><img src="${esc(it.photoBase + p.file_thumb)}" alt="">
+          ${i === 0 ? '<span class="main">Main</span>' : ''}
+          <div class="ops">${i ? '<button data-op="main" title="Make main photo">★</button>' : ''}
+            <button data-op="replace">Replace</button><button data-op="delete">Delete</button></div></div>`).join('')}
+        <button class="add" data-op="add">＋<br>Add photo</button></div></div>` : ''}
+    ${(it.history || []).length ? `<div class="box"><h3>History</h3><div class="hist">${it.history.map(h =>
+        `<div>${esc(fmtDate(h.at))} · ${esc(h.who || '')} · ${esc(historyText(h))}</div>`).join('')}</div></div>` : ''}
+    ${me.level === 'admin' && !it._offline && it.status !== 'retired' ? `<div class="actions"><button class="btn danger" id="removeBtn" style="flex:1">Remove item…</button></div>` : ''}`;
+
+  const pm = $('#pm');
+  if (pm) pm.addEventListener('click', e => {
+    const b = e.target.closest('[data-op]'); if (!b) return;
+    const pid = b.closest('.p') ? b.closest('.p').dataset.pid : null;
+    photoOp(it, b.dataset.op, pid, b.closest('.p') || b);
+  });
+  const rb = $('#removeBtn'); if (rb) rb.onclick = () => removeDialog(it);
+  const eb = $('#editBtn'); if (eb) eb.onclick = () => go(`#/item/${it.id}/edit`, true);
+  const sb = $('#restoreBtn'); if (sb) sb.onclick = () => restoreItem(it.id);
+
+  const car = $('#car');
+  if (car && photos.length > 1) car.addEventListener('scroll', () => {
+    $('#dots').textContent = `${Math.round(car.scrollLeft / car.clientWidth) + 1} / ${photos.length}`;
+  }, { passive: true });
+  const vb = $('#seenBtn');
+  if (vb) vb.onclick = () => markSeen(it);
+}
+
+function verifyBox(it) {
+  if (it.verified_at) {
+    return `<div class="verify ok">✓ Verified ${esc(fmtDate(it.verified_at))}${it.verified_by ? ' by ' + esc(it.verified_by) : ''}
+      ${it.last_seen_at && it.last_seen_at !== it.verified_at ? ` · last seen ${esc(fmtDate(it.last_seen_at))}` : ''}</div>`;
+  }
+  return `<div class="verify"><div style="flex:1">Not verified since the Airtable import. Is it really here?</div>
+    <button class="btn small" id="seenBtn">✓ I see it</button></div>`;
+}
+
+const TAG_LABEL = { show: 'Show', kind: 'Sub type', theme: 'Theme', era: 'Era', color: 'Color', material: 'Material' };
+const FIELD_LABEL = { name: 'name', category: 'type', qty: 'quantity', location_id: 'location', item_condition: 'condition',
+  sizes: 'size', fit: 'fits', length_in: 'dimensions', width_in: 'dimensions', height_in: 'dimensions', dimensions: 'dimensions',
+  notes: 'notes', replacement_cost: 'replacement cost', rental_price: 'rental price', public_rental: 'public rental',
+  origin_show: 'show specific', tags: 'tags', manufacturer: 'make', model_no: 'model', serial_no: 'serial' };
+const REASONS = { sold: 'Sold', donated: 'Donated', trashed: 'Thrown away', broken: 'Broken beyond repair',
+  lost: 'Lost / missing', mistake: 'Added by mistake / duplicate' };
+
+function historyText(h) {
+  let d = null; try { d = h.detail ? JSON.parse(h.detail) : null; } catch (_) {}
+  const fixed = { verify: 'verified it', photo_add: 'added a photo', photo_replace: 'replaced a photo',
+    photo_delete: 'deleted a photo', photo_main: 'changed the main photo', restore: 'restored it' };
+  if (fixed[h.action]) return fixed[h.action];
+  if (h.action === 'retire') return 'removed it — ' + (REASONS[d && d.reason] || '') + (d && d.note ? ` (${d.note})` : '');
+  if (h.action === 'edit' && d && d.after) return 'edited ' + [...new Set(Object.keys(d.after).map(k => FIELD_LABEL[k] || k))].join(', ');
+  return h.action;
+}
+
+/* ---------- photo add / replace / delete / main ---------- */
+async function photoOp(it, op, pid, el) {
+  try {
+    let saved;
+    if (op === 'delete') {
+      if (!confirm('Delete this photo? This can\'t be undone.')) return;
+      el.classList.add('busy');
+      saved = await api('DELETE', '/photos/' + pid);
+      toast('Photo deleted.');
+    } else if (op === 'main') {
+      el.classList.add('busy');
+      saved = await api('POST', `/photos/${pid}/main`);
+      toast('Main photo changed.');
+    } else {
+      const file = await pickPhoto(); if (!file) return;
+      el.classList.add('busy');
+      toast(op === 'replace' ? 'Uploading replacement…' : 'Uploading photo…');
+      saved = await upload(`/items/${it.id}/photos`, { photo: await shrink(file), replace: op === 'replace' ? pid : null });
+      toast(op === 'replace' ? 'Photo replaced.' : 'Photo added.');
+    }
+    current = saved;
+    loadCatalog();                         // search thumbnails pick up the change
+    if (route().name === 'item' && route().id === it.id) renderItem(it.id);
+  } catch (e) { el.classList.remove('busy'); toast(e.message); }
+}
+
+/* ---------- remove / restore ---------- */
+function removeDialog(it) {
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="sheet" role="dialog" aria-label="Remove item">
+    <h3>Remove “${esc(it.name)}”?</h3>
+    <div style="color:var(--muted);font-size:14px">Removed items disappear from search but keep their history (for the usage reports). You can restore them.</div>
+    <form id="rmForm">
+      ${Object.entries(REASONS).map(([k, l]) => `<label class="opt"><input type="radio" name="reason" value="${k}" required> ${l}</label>`).join('')}
+      <div class="warn hidden" id="rmWarn">“Added by mistake” deletes the item and its photos permanently. This can't be undone.</div>
+      <label class="f">Note (optional)<input name="note" placeholder="e.g. sold at the garage sale"></label>
+      <div class="actions"><button class="btn" type="submit" style="flex:1">Remove</button>
+        <button class="btn ghost" type="button" id="rmCancel">Cancel</button></div>
+    </form></div>`;
+  document.body.appendChild(m);
+  const close = () => m.remove();
+  m.addEventListener('click', e => { if (e.target === m) close(); });
+  m.querySelector('#rmCancel').onclick = close;
+  m.querySelector('#rmForm').addEventListener('change', e => {
+    m.querySelector('#rmWarn').classList.toggle('hidden', e.target.value !== 'mistake');
+  });
+  m.querySelector('#rmForm').onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), reason = f.get('reason');
+    if (reason === 'mistake' && !confirm(`Permanently delete "${it.name}" and its photos?`)) return;
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      await api('POST', `/items/${it.id}/remove`, { reason, note: f.get('note') });
+      close();
+      if (cat) { cat.items = cat.items.filter(r => r[0] !== it.id); localStorage.setItem(LS.catalog, JSON.stringify(cat)); buildIndex(); }
+      backToList();
+      if (reason === 'mistake') toast('Item deleted.');
+      else undoToast(`Removed “${it.name}”.`, () => restoreItem(it.id));
+      loadCatalog(true);
+    } catch (err) { toast(err.message); btn.disabled = false; }
+  };
+}
+
+function undoToast(msg, onUndo) {
+  toast(msg);
+  const t = $('.toast');
+  const u = document.createElement('button');
+  u.textContent = 'Undo';
+  u.style.cssText = 'margin-left:12px;background:none;border:0;color:#fca5a5;font-weight:700';
+  u.onclick = () => { t.classList.add('hidden'); onUndo(); };
+  t.appendChild(u);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 7000);
+}
+
+async function restoreItem(id) {
+  try {
+    current = await api('POST', `/items/${id}/restore`);
+    toast('Restored.');
+    await loadCatalog(true);
+    if (route().name !== 'item' || route().id !== id) { openedFromList = route().name === 'list'; go('#/item/' + id, !openedFromList); }
+    if (route().name === 'item') renderItem(id);
+  } catch (e) { toast(e.message); }
+}
+
+async function markSeen(it) {
+  const ok = await write('POST', `/items/${it.id}/seen`, {}, `Verify "${it.name}"`);
+  // optimistic: update local catalog + page either way (queued writes still count)
+  const r = cat && cat.items.find(x => x[0] === it.id);
+  if (r) { r[7] = 1; localStorage.setItem(LS.catalog, JSON.stringify(cat)); }
+  it.verified_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  it.verified_by = me.name;
+  if (ok !== null) toast('Verified — thanks!');
+  renderItem(it.id);
+}
+
+/* =========================================================================
+ * Edit view (editors + admins) — Airtable-style: tap to pick, minimal typing.
+ * Pickers suggest existing values as you type (most-used first) and offer
+ * "＋ Add …" for anything new. Option lists come from the catalog itself.
+ * ========================================================================= */
+const ERAS = ['Pre-1900', '1920s', '1930s', '1940s', '1950s', '1960s', '1970s', '1980s', '1990s', '2000s', '2010s', '2020s'];
+const FITS = ['Women', 'Men', 'Unisex', 'Teen', 'Youth', 'Children'];
+const TAG_FIELDS = [
+  { t: 'kind',     label: 'Sub type', hint: 'What it is: chair, teapot, hat…' },
+  { t: 'theme',    label: 'Theme',    hint: 'Kitchen, office, holiday…' },
+  { t: 'era',      label: 'Era',      fixed: ERAS },
+  { t: 'color',    label: 'Colors' },
+  { t: 'material', label: 'Material' },
+];
+const SWATCH = { black:'#111', white:'#fff', red:'#dc2626', gold:'#d4a017', silver:'#c0c0c0', brown:'#7c4a1e', wood:'#a0703c',
+  green:'#16a34a', blue:'#2563eb', metal:'#9ca3af', clear:'linear-gradient(135deg,#fff 45%,#cbd5e1 50%,#fff 55%)', cream:'#f5ecd0',
+  yellow:'#facc15', gray:'#6b7280', grey:'#6b7280', tan:'#d2b48c', pink:'#f472b6',
+  multicolor:'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)', orange:'#f97316', 'navy blue':'#1e3a8a',
+  purple:'#7e22ce', 'forest green':'#14532d', bronze:'#b08d57', 'light green':'#86efac', 'light blue':'#93c5fd',
+  maroon:'#7f1d1d', beige:'#e8dcc0', teal:'#0d9488', copper:'#b87333', ivory:'#fffff0', burgundy:'#800020' };
+const FRACS = [['0', ''], ['0.125', '⅛'], ['0.25', '¼'], ['0.375', '⅜'], ['0.5', '½'], ['0.625', '⅝'], ['0.75', '¾'], ['0.875', '⅞']];
+
+function catalogOptions() {
+  const by = {};   // type -> Map(value -> count)
+  (cat ? cat.items : []).forEach(r => r[3].forEach(s => {
+    const i = s.indexOf(':'), t = s.slice(0, i);
+    const vals = (t === 'size' || t === 'fit') ? s.slice(i + 1).split(/\s*,\s*/) : [s.slice(i + 1)];
+    vals.forEach(v => { if (v) (by[t] = by[t] || new Map()).set(v, (by[t].get(v) || 0) + 1); });
+  }));
+  return t => [...(by[t] || new Map()).entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+function swatch(v) {
+  const c = SWATCH[String(v).toLowerCase()];
+  return c ? `<span class="sw" style="background:${c}"></span>` : '';
+}
+
+/** Bottom-sheet picker with type-ahead. Resolves with the new selection (array), or null if cancelled. */
+function pickFrom({ title, options, selected, multi = true, allowNew = true, sw = false }) {
+  return new Promise(resolve => {
+    const sel = new Set(selected);
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.innerHTML = `<div class="sheet picker">
+      <div style="display:flex;align-items:center;gap:8px"><h3 style="flex:1;margin:0">${esc(title)}</h3>
+        <button class="btn small" id="pkDone">Done</button></div>
+      <input class="pk-q" id="pkQ" placeholder="${allowNew ? 'Type to search or add new…' : 'Type to search…'}" autocomplete="off" enterkeyhint="done">
+      <div class="pk-sel" id="pkSel"></div>
+      <div class="pk-list" id="pkList"></div></div>`;
+    document.body.appendChild(m);
+    const q = m.querySelector('#pkQ'), list = m.querySelector('#pkList'), selBox = m.querySelector('#pkSel');
+    const finish = val => { m.remove(); resolve(val); };
+    const count = v => (options.find(o => o[0] === v) || [null, 0])[1];
+    const draw = () => {
+      const term = q.value.trim().toLowerCase();
+      const all = options.map(o => o[0]);
+      const starts = all.filter(v => term && v.toLowerCase().startsWith(term));
+      const contains = all.filter(v => !term || (v.toLowerCase().includes(term) && !starts.includes(v)));
+      const shown = starts.concat(contains);
+      const exact = all.concat([...sel]).some(v => v.toLowerCase() === term);
+      selBox.innerHTML = multi && sel.size ? [...sel].map(v => `<span class="vchip">${sw ? swatch(v) : ''}${esc(v)}<button data-unsel="${esc(v)}">×</button></span>`).join('') : '';
+      const addRow = allowNew && term && !exact ? `<button class="pk-row add" data-new="1">＋ Add new: “${esc(q.value.trim())}”</button>` : '';
+      list.innerHTML =
+        shown.slice(0, 150).map(v => `<button class="pk-row ${sel.has(v) ? 'on' : ''}" data-v="${esc(v)}">
+          <span class="ck">${sel.has(v) ? '✓' : ''}</span>${sw ? swatch(v) : ''}<span style="flex:1;text-align:left">${esc(v)}</span>
+          ${count(v) ? `<span class="ct">${count(v)}</span>` : ''}</button>`).join('') +
+        addRow +   // suggestions first; "add new" after them
+        (!shown.length && !addRow ? '<div class="empty" style="padding:20px">No matches</div>' : '');
+    };
+    m.addEventListener('click', e => {
+      if (e.target === m) { finish(multi ? [...sel] : null); return; }
+      const u = e.target.closest('[data-unsel]');
+      if (u) { sel.delete(u.dataset.unsel); draw(); return; }
+      const b = e.target.closest('.pk-row'); if (!b) return;
+      const v = b.dataset.new ? q.value.trim().replace(/\s+/g, ' ') : b.dataset.v;
+      if (!multi) { finish([v]); return; }
+      sel.has(v) ? sel.delete(v) : sel.add(v);
+      q.value = ''; draw(); q.focus();
+    });
+    q.addEventListener('input', draw);
+    q.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = list.querySelector('.pk-row');
+      if (q.value.trim() && first) first.click(); else m.querySelector('#pkDone').click();
+    });
+    m.querySelector('#pkDone').onclick = () => finish(multi ? [...sel] : (sel.size ? [...sel] : null));
+    draw();
+    setTimeout(() => q.focus(), 50);
+  });
+}
+
+/* ---------- measurements (stored as decimal inches) ---------- */
+function inchesToParts(x) {
+  if (x == null || x === '' || +x === 0) return { ft: '', inch: '', frac: '0' };
+  let n = Math.round(+x * 8) / 8;
+  const ft = Math.floor(n / 12); n -= ft * 12;
+  const inch = Math.floor(n), frac = String(+(n - inch).toFixed(3));
+  return { ft: ft ? String(ft) : '', inch: inch ? String(inch) : '', frac: FRACS.some(f => f[0] === frac) ? frac : '0' };
+}
+function fmtInches(x) {
+  if (x == null || x === '' || +x === 0) return '';
+  const p = inchesToParts(x);
+  const fr = (FRACS.find(f => f[0] === p.frac) || ['', ''])[1];
+  const inPart = (p.inch || fr) ? `${p.inch}${fr}"` : '';
+  return [p.ft ? `${p.ft}'` : '', inPart].filter(Boolean).join(' ');
+}
+function fmtDims(it) {
+  const parts = [['L', it.length_in], ['W', it.width_in], ['H', it.height_in]].filter(([, x]) => +x > 0).map(([k, x]) => `${k} ${fmtInches(x)}`);
+  return parts.length ? parts.join(' × ') : (it.dimensions || '');
+}
+
+async function renderEdit(id) {
+  if (!canEdit()) { go('#/item/' + id, true); return; }
+  const v = $('#view');
+  let it = current && current.id === id && !current._offline ? current : null;
+  if (!it) { v.innerHTML = '<div class="empty">Loading…</div>'; try { it = await fetchItem(id); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; } }
+  $('#title').textContent = 'Edit item';
+  const isAdmin = me.level === 'admin';
+  const opts = catalogOptions();
+  const split = s => String(s || '').split(/\s*,\s*/).filter(Boolean);
+
+  // Working copy of everything the form edits.
+  const d = {
+    name: it.name, category: it.category, qty: +it.qty || 0, location_id: it.location_id ? +it.location_id : null,
+    item_condition: it.item_condition || '', sizes: split(it.sizes), fit: split(it.fit),
+    notes: it.notes || '', origin_show: it.origin_show || '',
+    replacement_cost: it.replacement_cost ?? '', rental_price: it.rental_price ?? '', public_rental: +it.public_rental ? 1 : 0,
+    tags: {}, otherTags: [], showSizes: false,
+    dims: { length_in: it.length_in, width_in: it.width_in, height_in: it.height_in },
+  };
+  TAG_FIELDS.forEach(f => { d.tags[f.t] = []; });
+  (it.tags || []).forEach(t => (d.tags[t.t] ? d.tags[t.t].push(t.v) : d.otherTags.push(t)));
+
+  const locLabel = lid => { const l = lid && cat && cat.locations[lid]; return l ? [l[0], l[2]].filter(Boolean).join(' — ') : ''; };
+  const chips = (vals, field, sw) => vals.map(x => `<span class="vchip">${sw ? swatch(x) : ''}${esc(x)}<button type="button" data-rm="${esc(field)}" data-v="${esc(x)}" aria-label="Remove">×</button></span>`).join('');
+  const inline = (field, list, selected, single) => list.map(([val, lab]) => `<button type="button" class="ochip ${(single ? selected === val : selected.includes(val)) ? 'on' : ''}"
+      data-inline="${esc(field)}" data-v="${esc(val)}">${esc(lab)}</button>`).join('');
+  const dimRow = (key, lab) => {
+    const p = inchesToParts(d.dims[key]);
+    return `<div class="dim" data-dim="${key}"><span class="dl">${lab}</span>
+      <label><input inputmode="numeric" pattern="[0-9]*" class="ft" value="${p.ft}" placeholder="0"><i>ft</i></label>
+      <label><input inputmode="numeric" pattern="[0-9]*" class="in" value="${p.inch}" placeholder="0"><i>in</i></label>
+      <select class="fr" aria-label="${lab} fraction">${FRACS.map(([val, l]) => `<option value="${val}" ${p.frac === val ? 'selected' : ''}>${l || '—'}</option>`).join('')}</select></div>`;
+  };
+  const showSizes = () => d.showSizes || d.category === 'costume' || d.sizes.length || d.fit.length;
+  const setField = (field, vals) => { if (field.startsWith('tag:')) d.tags[field.slice(4)] = vals; else d[field] = vals; };
+  const getField = field => (field.startsWith('tag:') ? d.tags[field.slice(4)] : d[field]);
+
+  const draw = () => {
+    v.innerHTML = `<form id="editForm" class="ef" autocomplete="off">
+      <div class="fld"><span class="fl">Name</span><input class="ti" name="name" value="${esc(d.name)}" required></div>
+      ${isAdmin ? `<div class="fld"><span class="fl">Show on rental</span><label class="tog"><input type="checkbox" id="pubRental" ${d.public_rental ? 'checked' : ''}><span></span></label></div>` : ''}
+      <div class="fld"><span class="fl">Type</span><div class="chipset">${inline('category', Object.keys(CAT_LABEL).map(k => [k, CAT_LABEL[k].replace(/s$/, '')]), d.category, true)}</div></div>
+      ${TAG_FIELDS.map(f => `<div class="fld"><span class="fl">${f.label}</span><div class="chipset">
+          ${f.fixed ? inline('tag:' + f.t, f.fixed.map(x => [x, x]), d.tags[f.t])
+            : chips(d.tags[f.t], 'tag:' + f.t, f.t === 'color') + `<button type="button" class="ochip add" data-pick="tag:${f.t}">＋ ${d.tags[f.t].length ? 'Add' : 'Pick'}</button>`}
+          ${f.hint && !d.tags[f.t].length ? `<span class="hint">${f.hint}</span>` : ''}</div></div>`).join('')}
+      ${showSizes() ? `
+      <div class="fld"><span class="fl">Costume size</span><div class="chipset">${chips(d.sizes, 'sizes')}
+        <button type="button" class="ochip add" data-pick="sizes">＋ ${d.sizes.length ? 'Add' : 'Pick'}</button></div></div>
+      <div class="fld"><span class="fl">Fits</span><div class="chipset">${inline('fit', FITS.map(x => [x, x]), d.fit)}</div></div>`
+      : `<div class="fld"><span class="fl"></span><button type="button" class="linkbtn" id="showSizes">＋ Add costume size / fit</button></div>`}
+      <div class="fld"><span class="fl">Location</span><button type="button" class="ti pickbtn" data-pick="location">${esc(locLabel(d.location_id)) || '<span style="color:var(--muted)">Choose a location…</span>'}</button></div>
+      <div class="fld"><span class="fl">Quantity</span><div class="stepper"><button type="button" data-step="-1" aria-label="Less">−</button>
+        <input inputmode="numeric" pattern="[0-9]*" id="qty" value="${d.qty}"><button type="button" data-step="1" aria-label="More">+</button></div></div>
+      <div class="fld"><span class="fl">Condition</span><div class="chipset">${inline('item_condition', Object.entries(COND_LABEL), d.item_condition, true)}</div></div>
+      <div class="fld"><span class="fl">Dimensions</span><div class="dims">${dimRow('length_in', 'Length')}${dimRow('width_in', 'Width')}${dimRow('height_in', 'Height')}</div></div>
+      <div class="fld"><span class="fl">Show specific</span><div class="chipset">
+        ${d.origin_show ? chips([d.origin_show], 'origin_show') : ''}
+        <button type="button" class="ochip add" data-pick="origin_show">${d.origin_show ? 'Change' : '＋ Pick show'}</button>
+        ${d.origin_show ? '' : '<span class="hint">Only if it was made for one show (e.g. A Christmas Story)</span>'}</div></div>
+      <div class="fld"><span class="fl">Replacement cost</span><input class="ti money" name="replacement_cost" inputmode="decimal" value="${esc(d.replacement_cost)}" placeholder="$"></div>
+      ${isAdmin ? `<div class="fld"><span class="fl">Rental price</span><input class="ti money" name="rental_price" inputmode="decimal" value="${esc(d.rental_price)}" placeholder="$"></div>` : ''}
+      <div class="fld"><span class="fl">Notes</span><textarea class="ti" name="notes" rows="3">${esc(d.notes)}</textarea></div>
+      <div class="actions sticky"><button class="btn" type="submit" style="flex:1">Save</button>
+        <button class="btn ghost" type="button" id="cancelEdit">Cancel</button></div>
+    </form>`;
+    wire();
+  };
+
+  // Pull typed values into the draft before any redraw so nothing is lost.
+  const capture = () => {
+    const f = $('#editForm'); if (!f) return;
+    ['name', 'notes', 'replacement_cost', 'rental_price'].forEach(k => { if (f.elements[k]) d[k] = f.elements[k].value; });
+    const q = $('#qty'); if (q) d.qty = Math.max(0, parseInt(q.value, 10) || 0);
+    const pr = $('#pubRental'); if (pr) d.public_rental = pr.checked ? 1 : 0;
+    f.querySelectorAll('.dim').forEach(row => {
+      const ft = parseInt(row.querySelector('.ft').value, 10) || 0, inch = parseFloat(row.querySelector('.in').value) || 0;
+      const total = ft * 12 + inch + parseFloat(row.querySelector('.fr').value);
+      d.dims[row.dataset.dim] = total > 0 ? total : null;
+    });
+  };
+
+  function wire() {
+    const f = $('#editForm');
+    f.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b || b.type === 'submit') return;
+      capture();
+      if (b.id === 'cancelEdit') { go('#/item/' + id, true); return; }
+      if (b.dataset.rm === 'origin_show') { d.origin_show = ''; draw(); return; }
+      if (b.dataset.rm) { setField(b.dataset.rm, getField(b.dataset.rm).filter(x => x !== b.dataset.v)); draw(); return; }
+      if (b.dataset.pick === 'origin_show') {
+        const pick = await pickFrom({ title: 'Show specific', multi: false, options: opts('show'),
+          selected: d.origin_show ? [d.origin_show] : [] });
+        if (pick && pick.length) d.origin_show = pick[0];
+        draw(); return;
+      }
+      if (b.dataset.inline) {
+        const field = b.dataset.inline, val = b.dataset.v;
+        if (field === 'category') d.category = val;
+        else if (field === 'item_condition') d.item_condition = d.item_condition === val ? '' : val;
+        else { const cur = getField(field); setField(field, cur.includes(val) ? cur.filter(x => x !== val) : [...cur, val]); }
+        draw(); return;
+      }
+      if (b.dataset.step) { d.qty = Math.max(0, d.qty + (+b.dataset.step)); $('#qty').value = d.qty; return; }
+      if (b.id === 'showSizes') { d.showSizes = true; draw(); return; }
+      if (b.dataset.pick === 'location') {
+        const entries = Object.entries(cat ? cat.locations : {});
+        const label = ([, l]) => [l[0], l[2]].filter(Boolean).join(' — ');
+        const pick = await pickFrom({ title: 'Location', multi: false, allowNew: false,
+          options: entries.map(x => [label(x), 0]).sort((a, c) => a[0].localeCompare(c[0])),
+          selected: d.location_id ? [locLabel(d.location_id)] : [] });
+        if (pick && pick.length) { const hit = entries.find(x => label(x) === pick[0]); if (hit) d.location_id = +hit[0]; }
+        draw(); return;
+      }
+      if (b.dataset.pick) {
+        const field = b.dataset.pick, t = field.startsWith('tag:') ? field.slice(4) : 'size';
+        const conf = TAG_FIELDS.find(x => x.t === t);
+        const pick = await pickFrom({ title: conf ? conf.label : 'Costume size', options: opts(t), selected: getField(field), sw: t === 'color' });
+        if (pick) setField(field, pick);
+        draw();
+      }
+    });
+
+    f.onsubmit = async e => {
+      e.preventDefault();
+      capture();
+      const tags = [];
+      TAG_FIELDS.forEach(fd => d.tags[fd.t].forEach(val => tags.push({ t: fd.t, v: val })));
+      const body = {
+        name: d.name.trim(), category: d.category, qty: d.qty, location_id: d.location_id,
+        item_condition: d.item_condition, sizes: d.sizes.join(', '), fit: d.fit.join(', '),
+        length_in: d.dims.length_in, width_in: d.dims.width_in, height_in: d.dims.height_in,
+        origin_show: d.origin_show.trim(), notes: d.notes, replacement_cost: d.replacement_cost,
+        tags: tags.concat(d.otherTags),
+      };
+      if (isAdmin) { body.rental_price = d.rental_price; body.public_rental = d.public_rental; }
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+      try {
+        const saved = await write('POST', '/items/' + id, body, `Edit "${body.name}"`);
+        if (saved) { current = saved; toast('Saved.'); loadCatalog(); }
+        go('#/item/' + id, true);
+      } catch (err) { toast(err.message); btn.disabled = false; }
+    };
+  }
+
+  draw();
+}
+
+/* =========================================================================
+ * Label links (/i/<code>, /l/<code>) — wired up in the labels step.
+ * ========================================================================= */
+function handleLabelPath() {
+  const m = location.pathname.match(/^\/(i|l)\/([A-Za-z0-9-]+)\/?$/);
+  if (!m) return;
+  history.replaceState(null, '', '/inventory/#/');
+  toast('Label links are coming in the next step — search for the item for now.');
+}
+
+/* =========================================================================
+ * Sign-in
+ * ========================================================================= */
+function signOut() {
+  token = ''; me = null;
+  localStorage.removeItem(LS.token); localStorage.removeItem(LS.user);
+  $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
+}
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('#loginErr').textContent = '';
+  const btn = e.target.querySelector('button'); btn.disabled = true;
+  try {
+    const d = await api('POST', '/login', { password: $('#pw').value });
+    token = d.token; me = d.user;
+    localStorage.setItem(LS.token, token); localStorage.setItem(LS.user, JSON.stringify(me));
+    $('#pw').value = '';
+    start();
+  } catch (err) {
+    $('#loginErr').textContent = err.status === 0 ? 'No connection.' : err.message;
+  } finally { btn.disabled = false; }
+});
+$('#who').addEventListener('click', () => { if (confirm(`Signed in as ${me.name}. Sign out?`)) signOut(); });
+
+function start() {
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#who').textContent = me.name.split(' ')[0];
+  buildIndex(); render(); renderSyncBadge();
+  loadCatalog(); flushQueue();
+}
+
+handleLabelPath();
+if (token && me) start(); else signOut();
+})();
+</script>
+</body>
+</html>

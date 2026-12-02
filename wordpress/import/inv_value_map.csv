@@ -1,0 +1,240 @@
+﻿field,airtable_value,uses,action,new_value,check,note
+Sub Type,Kitchen,287,theme,Kitchen,,
+Sub Type,Hat,259,kind,Hat,,Costume (258)
+Sub Type,Bottles,154,kind,Bottle,,
+Sub Type,Barware,144,theme,Barware,,
+Sub Type,Toys & Games,134,theme,Toys & Games,,
+Sub Type,Servingware,118,theme,Servingware,,
+Sub Type,Beauty,113,theme,Beauty,,
+Sub Type,Glassware,82,kind,Glassware,,
+Sub Type,Office,78,theme,Office,,
+Sub Type,Vase,71,kind,Vase,,
+Sub Type,Knick-knacks,70,theme,Decor,,merged with Decor
+Sub Type,Furniture,68,category,furniture,,"68 items, all Type=Scenic. Become category Furniture (same as the TLT Furniture base)."
+Sub Type,Instrument,64,theme,Instrument,,
+Sub Type,Box,57,kind,Box,,
+Sub Type,Dish,55,kind,Dish,,
+Sub Type,Medical,55,theme,Medical,,
+Sub Type,1950s,54,era,1950s,,
+Sub Type,Weapons,53,theme,Weapons,,
+Sub Type,Candle,53,kind,Candle,,
+Sub Type,Bowl,51,kind,Bowl,,
+Sub Type,Food Item,51,theme,Food,,merged with Food (fake food)
+Sub Type,Plates,48,kind,Plate,,
+Sub Type,Book,44,kind,Book,,
+Sub Type,Tray,44,kind,Tray,,
+Sub Type,Cardboard,42,material,Cardboard,,
+Sub Type,Statue,41,kind,Statue,,
+Sub Type,2000's,37,era,2000s,,
+Sub Type,Organization,36,theme,Office,,"desk organizers, binders, filing"
+Sub Type,Food,36,theme,Food,,
+Sub Type,Phones,36,kind,Phone,,
+Sub Type,1940s,35,era,1940s,,
+Sub Type,Food Service,35,theme,Food Service,,
+Sub Type,Construction,35,theme,Construction,,
+Sub Type,Decor,34,theme,Decor,,
+Sub Type,Baskets,33,kind,Basket,,
+Sub Type,Candleholder,33,kind,Candleholder,,
+Sub Type,1980's,33,era,1980s,,
+Sub Type,Outdoors,33,theme,Outdoors,,
+Sub Type,Cleaning,30,theme,Cleaning,,
+Sub Type,1970's,30,era,1970s,,
+Sub Type,Storage,30,theme,Storage,,
+Sub Type,Trophy,30,kind,Trophy,,
+Sub Type,Smoking,29,theme,Smoking,,
+Sub Type,Mask,28,kind,Mask,,
+Sub Type,Doors,27,kind,Door,,Scenic stock
+Sub Type,1990's,27,era,1990s,,
+Sub Type,Umbrella,26,kind,Umbrella,,
+Sub Type,Napkins,24,kind,Napkin,,
+Sub Type,Wall,23,kind,Wall decor,,"posters, banners, signs"
+Sub Type,Sports,23,theme,Sports,,
+Sub Type,Table,23,kind,Table,,
+Sub Type,Stein,23,kind,Stein,,
+Sub Type,Dining,22,theme,Dining,,
+Sub Type,Mug,21,kind,Mug,,
+Sub Type,Pitcher,21,kind,Pitcher,,
+Sub Type,Clock,20,kind,Clock,,
+Sub Type,Camera,19,kind,Camera,,
+Sub Type,1930s,19,era,1930s,,
+Sub Type,Spiritual,19,theme,Spiritual,,
+Sub Type,Fans,18,kind,Fan,,
+Sub Type,1960's,18,era,1960s,,
+Sub Type,Garden,18,theme,Garden,,
+Sub Type,Dining Table,17,kind,Dining Table,,
+Sub Type,Tools,17,kind,Tool (prop),,"Prop tools, not Scene Shop tools"
+Sub Type,Decanter,15,kind,Decanter,,
+Sub Type,Flag,15,kind,Flag,,
+Sub Type,Body,15,kind,Fake body part / gore,,"skulls, severed limbs, fake blood, mannequin head"
+Sub Type,Teacup,15,kind,Teacup,,
+Sub Type,1960,14,era,1960s,,
+Sub Type,Flat,14,kind,Flat,,Scenic stock
+Sub Type,Plants,14,kind,Plant (fake),,
+Sub Type,Pot,14,kind,Pot,,
+Sub Type,Tea Set,13,kind,Tea Set,,
+Sub Type,2010s,13,era,2010s,,
+Sub Type,Radio,13,kind,Radio,,
+Sub Type,Cutlery,13,kind,Cutlery,,
+Sub Type,Poster,12,kind,Poster,,
+Sub Type,Critters,12,kind,Animal (fake),,merged with Animal
+Sub Type,1920s,12,era,1920s,,
+Sub Type,Chair,12,kind,Chair,,
+Sub Type,Desk,12,kind,Desk,,
+Sub Type,Animal,11,kind,Animal (fake),,
+Sub Type,Paper,11,kind,Paper,,
+Sub Type,Party,11,theme,Party,,
+Sub Type,Cup,11,kind,Cup,,
+Sub Type,Studwall,11,kind,Studwall,,Scenic stock
+Sub Type,Teapot,11,kind,Teapot,,
+Sub Type,Arts/Crafts,10,theme,Arts/Crafts,,
+Sub Type,Appliance,10,kind,Appliance,,
+Sub Type,Drink,10,theme,Drink,,
+Sub Type,Holiday,10,theme,Holiday,,
+Sub Type,Couch,9,kind,Couch,,
+Sub Type,Platform,9,kind,Platform,,Scenic stock
+Sub Type,Urn,9,kind,Urn,,
+Sub Type,Fireplace,9,kind,Fireplace,,
+Sub Type,Oil lamp,8,kind,Oil lamp,,
+Sub Type,Armchair,8,kind,Armchair,,
+Sub Type,Greenware,8,material,Ceramic,,unfired ceramic pots/vases (kind comes from Pot/Vase)
+Sub Type,Computer,8,kind,Computer,,
+Sub Type,Pre 1900s,8,era,Pre-1900,,
+Sub Type,Typewriter,7,kind,Typewriter,,
+Sub Type,Goblet,7,kind,Goblet,,
+Sub Type,Film,7,kind,Film reel / film,,
+Sub Type,Automobile,7,theme,Automotive,,"license plates, hubcaps, steering wheel"
+Sub Type,Clipboard,6,kind,Clipboard,,
+Sub Type,Restraints,6,theme,Restraints,,
+Sub Type,Stereo,6,kind,Stereo,,
+Sub Type,Blouse,6,kind,Blouse,,Costume
+Sub Type,Frontier,6,theme,Frontier,,
+Sub Type,Loveseat,5,kind,Loveseat,,
+Sub Type,Photo,5,kind,Photo / frame,,
+Sub Type,Flashlight,5,kind,Flashlight,,
+Sub Type,Birdcage,5,kind,Birdcage,,
+Sub Type,Skates,5,kind,Skates,,
+Sub Type,Bucket,5,kind,Bucket,,
+Sub Type,Keyboard,5,kind,Keyboard,,
+Sub Type,Bags,5,kind,Bag,,
+Sub Type,Ceramic,5,material,Ceramic,,
+Sub Type,Projector ,4,kind,Projector,,trailing space removed
+Sub Type,Lid,4,kind,Lid,,
+Sub Type,Puppet,4,kind,Puppet,,
+Sub Type,Mirror,4,kind,Mirror,,
+Sub Type,Remotes,4,kind,Remote,,
+Sub Type,Cassette,4,kind,Cassette,,
+Sub Type,Bedroom,3,theme,Bedroom,,
+Sub Type,Dresser,3,kind,Dresser,,
+Sub Type,Lighting,3,kind,Lightbulb / practical,,"prop lightbulbs, spotlight"
+Sub Type,Settee,3,kind,Settee,,
+Sub Type,Lantern,3,kind,Lantern,,
+Sub Type,Bar,3,kind,Bar,,
+Sub Type,Art deco,3,theme,Art deco,,
+Sub Type,Patriotic,3,theme,Patriotic,,
+Sub Type,Water,3,theme,Water,,
+Sub Type,Gothic,3,theme,Gothic,,
+Sub Type,Sci-fi,2,theme,Sci-fi,,
+Sub Type,Sewing machine,2,kind,Sewing machine,,
+Sub Type,Globe,2,kind,Globe,,
+Sub Type,Household,2,theme,Household,,
+Sub Type,Cash register,2,kind,Cash register,,
+Sub Type,Calculator,2,kind,Calculator,,
+Sub Type,costume,2,drop,,,2 Props tagged 'costume'; Type already says what it is
+Sub Type,Bench,2,kind,Bench,,
+Sub Type,Map,2,kind,Map,,
+Sub Type,Set Dressing,2,theme,Set Dressing,,
+Sub Type,Top,2,kind,Top,,Costume
+Sub Type,Windows,2,kind,Window,,Scenic stock
+Sub Type,Adding machine,2,kind,Adding machine,,
+Sub Type,Expendable,2,theme,Expendable,,consumed during shows (keep — useful filter)
+Sub Type,CD,1,kind,CD,,
+Sub Type,SFX,1,kind,Special effect,,
+Sub Type,Speaker,1,kind,Speaker,,
+Sub Type,VHS,1,kind,VHS,,
+Sub Type,Formal,1,theme,Formal,,
+Sub Type,Cables,1,kind,Cable,,Audio gear
+Sub Type,DMX,1,kind,DMX cable,,Audio/lighting gear
+Sub Type,paint,1,theme,Arts/Crafts,,1 item: blank canvas
+Sub Type,Television,1,kind,Television,,
+Sub Type,Cash,1,kind,Prop money,,
+Sub Type,Doll,1,kind,Doll,,
+Sub Type,school,1,theme,School,,fix case
+Sub Type,Industrial,1,theme,Industrial,,
+Sub Type,Bed,1,kind,Bed,,
+Sub Type,Vanity,1,kind,Vanity,,
+Sub Type,Records,1,kind,Record (vinyl),,
+Sub Type,Dance,1,theme,Dance,,
+Sub Type,Wicker,1,material,Wicker,,
+Sub Type,Fishing,1,theme,Fishing,,
+Sub Type,canes,1,kind,Cane,,fix case/plural
+Colors,Black,610,color,Black,,
+Colors,White,605,color,White,,
+Colors,Red,376,color,Red,,
+Colors,Glass,362,material,Glass,,"material/finish, not a color"
+Colors,Gold,348,color,Gold,,
+Colors,Silver,304,color,Silver,,
+Colors,Brown,297,color,Brown,,
+Colors,Wood,254,material,Wood,,"material/finish, not a color"
+Colors,Green,235,color,Green,,
+Colors,Blue,213,color,Blue,,
+Colors,Metal,207,material,Metal,,"material/finish, not a color"
+Colors,Clear,199,color,Clear,,
+Colors,Cream,194,color,Cream,,
+Colors,Yellow,178,color,Yellow,,
+Colors,Gray/Grey,140,color,Gray,,
+Colors,Tan,132,color,Tan,,
+Colors,Pink,100,color,Pink,,
+Colors,Multi,96,color,Multicolor,,
+Colors,Orange,59,color,Orange,,
+Colors,Navy Blue,56,color,Navy Blue,,
+Colors,Purple,54,color,Purple,,
+Colors,Wicker,38,material,Wicker,,"material/finish, not a color"
+Colors,Forest Green,38,color,Forest Green,,
+Colors,Bronze,37,color,Bronze,,
+Colors,Tarnished,33,material,Tarnished,,"material/finish, not a color"
+Colors,Light Green,32,color,Light Green,,
+Colors,Paper,31,color,Paper,,
+Colors,Burgundy,25,color,Burgundy,,
+Colors,Nude,23,color,Nude,,
+Colors,Beige,22,color,Beige,,
+Colors,Teal,16,color,Teal,,
+Colors,Plastic,15,color,Plastic,,
+Colors,Light Blue,13,color,Light Blue,,
+Colors,Woven,10,color,Woven,,
+Colors,Cork,9,color,Cork,,
+Colors,Brass,9,color,Brass,,
+Colors,Greenware,8,color,Greenware,,
+Colors,Peach,8,color,Peach,,
+Colors,Etched glass,7,color,Etched glass,,
+Colors,Avacado,6,color,Avacado,,
+Colors,Copper,6,color,Copper,,
+Colors,Rope,5,color,Rope,,
+Colors,Ceramic,5,material,Ceramic,,"material/finish, not a color"
+Colors,Rainbow,4,color,Rainbow,,
+Colors,Marble,4,color,Marble,,
+Colors,Terracotta,4,color,Terracotta,,
+Colors,Creamy white,2,color,Creamy white,,
+Colors,Cheetah Print,2,color,Cheetah Print,,
+Colors,Raw Sienna,2,color,Raw Sienna,,
+Colors,Apricot,1,color,Apricot,,
+Colors,Mint Green,1,color,Mint Green,,
+Colors,Coffee,1,color,Coffee,,
+Style,Women,115,fit,Women,,who it fits (costumes)
+Style,Men,55,fit,Men,,who it fits (costumes)
+Style,Unisex,13,fit,Unisex,,who it fits (costumes)
+Style,Teen,11,fit,Teen,,"kept separate (Blake, 2026-12-01)"
+Style,Children,9,fit,Children,,who it fits (costumes)
+Style,Youth,5,fit,Youth,,"kept separate (Blake, 2026-12-01)"
+Item Condition,Good,107,condition,good,,
+Item Condition,Very good,30,condition,very_good,,
+Item Condition,Damaged,18,condition,damaged,,
+Item Condition,New,4,condition,new,,
+Item Condition,Slightly distressed,1,condition,distressed,,
+Item Condition,Bad,1,condition,poor,,
+Item Condition,V,1,drop,,,"junk value — dropped (Blake, 2026-12-01)"
+Sub Type,Set,,kind,Furniture set,,furniture base
+Sub Type,Lamp,,kind,Lamp,,furniture base
+Sub Type,End Table,,kind,End table,,furniture base
+Sub Type,Stool,,kind,Stool,,furniture base
+Sub Type,Modern,,theme,Modern,,furniture base (style)
+Sub Type,Upholstered,,material,Upholstered,,furniture base

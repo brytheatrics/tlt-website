@@ -17,7 +17,7 @@ The Airtable account has ~30 bases. The inventory-relevant ones:
 | Education INVENTORY (`appLl5H2cQaTMpFEQ`) | Same schema, **0 records** | No |
 | Scene Shop Inventory (`appTodTbgK0a0QvxV`) | 52 shop tools (sanders etc.) with manufacturer, model #, replacement cost, "Needs Attention" flag + who/what, its own Check Out / Check In tables, and a Shopping List table. Records date back to 2017. | **Yes — in scope** (tool checkout + loss/damage/theft tracking) |
 | Concession Inventory (`app5k0riBjuvXHtMe`) | **179 consumables** (Hot Pockets, Oreos…): quantity in stock, needed per weekend, unit, purchase/unit price, Suppliers table. **Still in use**: last edited Jan 2026. | **Yes — separate module** (stock levels, not checkout) |
-| TLT Lost & Found (`app2qHlg37tJVMUNA`) | **174 items** since 2015: date found, item, pictures, claimed by, date claimed, description. Last edited May 2025. | **Yes — separate module** (intake → claim) |
+| TLT Lost & Found (`app2qHlg37tJVMUNA`) | Fields for date found, item, pictures, claimed by, date claimed, description — but the export showed all **174 rows are empty** (no data in any field). | **Yes — separate module**, starts fresh (nothing to import) |
 | CheckMeOut (`app6gqao5TysWunnB`) | Tiny generic who-has-what tracker | No |
 | Script & Score Inventory (`appZI94LbEdhpOpak`) | Copy of the TLT INVENTORY schema; **1 blank record** — effectively empty | **Yes — as a new category**, so people can start adding scripts/scores (nothing to import) |
 | ~20 "<Show> Scenic" bases + Scenic Template | Per-show scenic build tracking | Out of scope |
@@ -125,7 +125,7 @@ Today: a house manager writes it on the concessions whiteboard, and the office m
   - Optional note or photo.
   - Takes under 15 seconds; the house manager doesn't need to know any product names.
 - **The office manager is notified immediately**, by **email**, with the subject flagged when urgent ("⚠ Needed TONIGHT: Diet Coke — Out"). The email has one-tap **Got it** / **Bought** buttons (signed links, no sign-in needed).
-  - Needs the site's SMTP set up (already on the production-hardening list, LAUNCH_CHECKLIST P0).
+  - Sent with Callboard's existing **Resend** mailer (`tlt_cb_send_mail()`, key in wp-config), so this does **not** wait on WordPress SMTP setup.
   - **Decided 2026-12-01: email only for v1.** All notifications go through one `tlt_inv_notify()` function so other channels can be added without touching the request code. Options if the office manager asks for more:
     - **Google Chat space webhook:** free with TLT's Workspace, sends a push notification on the phone. Try this first.
     - **Real SMS via Twilio:** roughly $20 one-time for US business-texting (10DLC) registration, about $3–5/month, under 1¢ per text, so about $50–60/year at this volume, plus 1–2 weeks for approval. Ask Twilio about nonprofit pricing.
@@ -211,7 +211,7 @@ Today: a house manager writes it on the concessions whiteboard, and the office m
 - **Admins:** Blake and Andrew. Other Theatre-tab staff get editor rights; module access by role (support staff + office manager → Concessions; house managers → Concessions requests + Lost & Found).
 - **Non-staff (volunteers, crew, house managers not on the Theatre tab): Contactbook bio token + an allowlist.**
   - Everyone who has worked a show is already in the Contactbook, and `tlt_cb_ensure_bio_token()` mints a token on demand, so there's no new credential system. The person gets a personal link (`/inventory/?t=<token>`) that signs them in on their phone for 30 days.
-  - **The token alone isn't enough.** Bio links get emailed and sometimes forwarded (a parent, a castmate), so a bio token must not automatically give inventory access. Access also requires the person to be on an **Inventory Access list**: a small tab in the Callboard sheet (name, module access, role), edited by admins. Not on the list → the link just shows "ask Blake for access."
+  - **The token alone isn't enough.** Bio links get emailed and sometimes forwarded (a parent, a castmate), so a bio token must not automatically give inventory access. Access also requires the person to be on an **Inventory Access list**: a small WP table (`tlt_inv_access`: first/last name, modules), edited by admins in the app. It's not a sheet tab, so it survives season rollover. Not on the list → the link just shows "ask Blake for access."
   - **Token-based users are capped at volunteer rights:** search, view, tool checkout/return, report a problem, log Lost & Found, send concessions requests. No retire, no label voiding, no rental pricing, no reports.
   - Revoking = remove the row from the list. No need to re-mint the token (which would break their bio link).
 - Anyone who scans a label without being signed in (a renter, a stranger) gets a minimal "Tacoma Little Theatre property — please return to…" page with no internal detail.
@@ -325,7 +325,9 @@ shopping_list     -- id, module ENUM(shop,concessions), item, qty, photo_path,
                      requested_by, status ENUM(needed,ordered,done), created_at
 ```
 
-**Sub Type cleanup on import:** a hand-edited mapping CSV (`wordpress/import/inv_subtype_map.csv`, ~160 rows) maps each old Sub Type value to `kind`, `era`, a tag, or drop. It fixes the typos and duplicates once instead of carrying them forward. Same approach for Condition (`V` → review) and Costume Size.
+**Dimensions:** Airtable stored Length/Height/Width as multi-selects whose chosen values **add up** (`1'` + `4"` + `1/2"` = 1′ 4½″). The import sums them into a single measurement per axis.
+
+**Sub Type cleanup on import:** a hand-edited mapping CSV (`wordpress/import/inv_value_map.csv`, 233 rows covering Sub Type, Colors, Style and Condition) maps each old Sub Type value to `kind`, `era`, a tag, or drop. It fixes the typos and duplicates once instead of carrying them forward. Same approach for Condition (`V` → review) and Costume Size.
 
 ---
 
@@ -336,7 +338,7 @@ shopping_list     -- id, module ENUM(shop,concessions), item, qty, photo_path,
 0. **Export + archive. ✅ Done 2026-12-01.** `airtable_export.py` ran with 0 failures: 3,627 records + 3,556 files (14.2 GB, about 4 MB per full-resolution photo) in `archive/airtable/` (local only, gitignored). The read-only token is still in `deploy/airtable.json`; delete it in Airtable once the import is verified. **Copy to TLT-SERVER only after the import is verified** (Blake's call).
 1. **Search, item pages + labels.** Plugin skeleton, Callboard-password login, import with the Sub Type map, photo resize, phone search, item pages, label minting + `/i/` deep links, scan unassigned label → create item, **audit-by-use** (any scan verifies), offline scan queue. Labels are tested on sticker paper with an office printer **before buying the label printer**. NFC costume tags are tested here too (a pack of laundry-safe tags is cheap).
 2. **Designer pull lists + show checkout.** Lists → "Pull all" → show loan + holds, strike/return, "Appeared in" history on item pages.
-3. **Concessions + low/out requests.** Needs SMTP working on the live site. Could swap ahead of slice 2, since Concessions is still in active use and the whiteboard pain is daily.
+3. **Concessions + low/out requests.** Email goes through Callboard's existing Resend mailer, so no SMTP dependency. Could swap ahead of slice 2, since Concessions is still in active use and the whiteboard pain is daily.
 4. **Scene Shop tools.** Tool checkout, report a problem, Needs Attention, last seen.
 5. **Rentals + borrows.** OpenSign agreement (needs the paper form's terms first), overdue list.
 6. **Lost & Found.** After reviewing a rough version with the office manager.
