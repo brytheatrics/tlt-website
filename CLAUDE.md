@@ -43,7 +43,7 @@ pymysql.connect(host='127.0.0.1', port=10005, user='root', password='root', data
 
 ## The Callboard pattern (reusable blueprint for future apps)
 
-Callboard is the template for any app that needs a staff-facing tool backed by a shared data source. The planned inventory integration (see "Next projects") will follow this exact pattern. If you're building a new TLT app, start by reading `wordpress/plugins/tlt-callboard/tlt-callboard.php` end-to-end once.
+Callboard is the template for any app that needs a staff-facing tool backed by a shared data source. The inventory app (see "Inventory app") follows this pattern. If you're building a new TLT app, start by reading `wordpress/plugins/tlt-callboard/tlt-callboard.php` end-to-end once.
 
 **Architecture:**
 - **WordPress plugin** at `wordpress/plugins/tlt-callboard/tlt-callboard.php` registers REST endpoints under `/wp-json/callboard/v1/` and serves a static SPA at `/callboard/index.html`.
@@ -70,9 +70,20 @@ ssh … "cd ~/applications/dtvxxevyxd/public_html && wp eval 'tlt_cb_bump_cache(
 - **Callscript** (`wordpress/plugins/tlt-callscript/`) — digital papertech on PDFs. WP plugin + static SPA + its own SQL tables (not sheets). Shared-password auth, no user accounts.
 - **Rehearsal Reports** — Google Apps Script backend at `G:/My Drive/WebApp Production/tlt-reports-package/tlt-reports-backend/TLTReportsApp.js`, pushed via `clasp push` (clasp config co-located). Distribution reads the Theatre tab + `ALWAYS_INCLUDE_THEATRE_ROLES` constant, resolves emails via the Contactbook. Keep role names in `ALWAYS_INCLUDE_THEATRE_ROLES` in sync with the Theatre tab labels — renaming a row without updating the constant silently drops people from the distribution.
 
-## Next projects (not yet started)
+## Inventory app (LIVE since 2026-12-02)
 
-- **Inventory system** — design written up in **`_planning/INVENTORY_PLAN.md`** (read it first). Summary: one-time export of the Airtable "TLT INVENTORY" base (2,887 items, ~98% with photos; checkout tables nearly unused) → Callboard-style plugin `tlt-inventory` + phone-first SPA, storage in **WP custom tables** (not Sheets), QR labels encoding `/i/<code>` short URLs, audit mode to re-verify stale data, one checkout engine for rental / borrow / show use. Airtable connector is linked in Claude (read-only use so far). **Phase 0 (export) done 2026-12-01**: `wordpress/import/airtable_export.py` → `archive/airtable/` (14.2 GB, local only, not yet backed up to TLT-SERVER, which waits until the import is verified). Next: slice 1 (plugin skeleton + import + search + labels). Open questions are in §8 of the plan.
+Replaces the Airtable "TLT INVENTORY" base. **Read `_planning/INVENTORY_PLAN.md` before touching it** (design, decisions, slice list, go-live notes).
+
+- **Live:** https://www.tacomalittletheatre.com/inventory/ — plugin `wordpress/plugins/tlt-inventory/tlt-inventory.php` (REST `/wp-json/inventory/v1/`, session token header `X-Inv-Token`), single-file app `deploy/inventory-frontend/index.html` (+ `thesaurus.json`, self-hosted scanner `vendor/zxing/`), served at `public_html/inventory/`. Data in `wp_tlt_inv_*` tables; resized photos in `uploads/tlt-inventory/<secret>/` (secret = option `tlt_inv_photo_secret`, must match the folder name).
+- **Built (slice 1 + extras):** search/filters/"did you mean", item edit/add/remove, photos, barcode scanner (phone camera, Code 128 + QR), shelf check (verify mode, marks Missing), offline queue. Not built yet: labels/print queue, checkout, concessions, scene shop, rentals, L&F.
+- **Sign-in:** staff use their Callboard password (admins = `TLT_INV_ADMINS`, default Blake York; Andrew still to add). Volunteers use the shared password `TLT_INV_SHARED_PASSWORD` in the server's wp-config (search/verify only, asks for a name). Next planned: **email sign-in code** checked against the Contactbook (designed in the plan doc, not built).
+- **⚠️ The LIVE site is now the source of truth for inventory data.** Don't edit inventory on tlt.local expecting it to carry over. **Never re-run `wordpress/import/airtable_import.py` against live**, and don't copy inventory with a full-site dump: `deploy/export_db.py` skips every `wp_tlt_inv_*` table automatically (since 2026-12-03), so a normal site DB deploy leaves live inventory alone. Note a full DB import still replaces `wp_options`, which signs inventory users out. Code deploys = scp the plugin file and/or the frontend files, then purge FPC for frontend changes.
+- Server wp-config backup from the go-live: `~/wp-config.backup-inv-20261202.php`.
+- Still to do after the live data checks out: delete the Airtable token (`deploy/airtable.json`), copy `archive/airtable/` (14.2 GB) to TLT-SERVER.
+
+## Server storage (checked 2026-12-03)
+
+Live server: 25 GB disk, **7.1 GB free**. Uploads: inventory 973 MB, `2026/` media library 708 MB (45 files > 2 MB: WordPress keeps full-size originals + ~6 sizes), programs 639 MB, productions 622 MB. Inventory photos are shrunk on upload (~290 KB per photo incl. thumbnail). Idea not yet done: auto-shrink normal WordPress uploads (cap ~2000 px, drop the original). More disk = Cloudways → Servers → Vertical Scaling (DigitalOcean: whole-server upgrade, one-way).
 
 ## Recent work (most recent session — late June 2026)
 

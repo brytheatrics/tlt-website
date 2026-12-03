@@ -29,7 +29,24 @@ DATABASE = "local"
 # the local dev copy happens to have. Prod-side accounts are managed on prod.
 EXCLUDE_TABLES = ["wp_users", "wp_usermeta"]
 
+# Inventory (wp_tlt_inv_*) lives on the LIVE site since 2026-12-02 and is
+# edited there. Never ship the stale local copy over it: every table with
+# this prefix is skipped automatically, including ones added later.
+EXCLUDE_PREFIXES = ["wp_tlt_inv_"]
+
 OUT_DIR = Path(__file__).resolve().parent / "dumps"
+
+
+def prefixed_tables():
+    """Local tables matching EXCLUDE_PREFIXES (asked of MySQL, so new ones are caught)."""
+    mysql = str(Path(MYSQLDUMP).with_name("mysql.exe"))
+    env = dict(os.environ)
+    env["MYSQL_PWD"] = PASSWORD
+    out = subprocess.run(
+        [mysql, f"--host={HOST}", f"--port={PORT}", f"--user={USER}", "-N", "-e", "SHOW TABLES", DATABASE],
+        capture_output=True, env=env, check=True,
+    ).stdout.decode("utf-8").split()
+    return [t for t in out if any(t.startswith(p) for p in EXCLUDE_PREFIXES)]
 
 
 def main():
@@ -55,7 +72,7 @@ def main():
         "--triggers",
         "--events",
     ]
-    for t in EXCLUDE_TABLES:
+    for t in EXCLUDE_TABLES + prefixed_tables():
         cmd.append(f"--ignore-table={DATABASE}.{t}")
     cmd.append(DATABASE)              # positional => tables only, no CREATE DATABASE/USE
                                       # (so it imports into any target DB name)

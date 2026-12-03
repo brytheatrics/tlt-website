@@ -210,13 +210,26 @@ Today: a house manager writes it on the concessions whiteboard, and the office m
 ### Who and auth (decided: personal sign-ins, reuse Callboard passwords)
 - Every checkout and edit records **who** did it, or the history is useless.
 - **Staff sign in with the same password they use for Callboard.** Callboard's `tlt_callboard_login()` checks the password against **Theatre tab col C** of the current season sheet and returns role + name, with 30-day sessions. Inventory calls that same function (the Callboard plugin is on the same site), so there's no second password list to maintain.
-- **For launch (decided 2026-12-02): one shared volunteer password**, set as `TLT_INV_SHARED_PASSWORD` in wp-config (never in the repo). Search, filter and verify only; it asks for a name. Wrong guesses are limited, and changing it signs out everyone who used the old one. Separate passwords and token links come later.
+- **For launch (decided 2026-12-02): one shared volunteer password**, set as `TLT_INV_SHARED_PASSWORD` in wp-config (never in the repo). Search, filter and verify only; it asks for a name. Wrong guesses are limited, and changing it signs out everyone who used the old one. Personal sign-ins come next, by email code (below).
 - **Admins:** Blake and Andrew. Other Theatre-tab staff get editor rights; module access by role (support staff + office manager → Concessions; house managers → Concessions requests + Lost & Found).
-- **Non-staff (volunteers, crew, house managers not on the Theatre tab): Contactbook bio token + an allowlist.**
-  - Everyone who has worked a show is already in the Contactbook, and `tlt_cb_ensure_bio_token()` mints a token on demand, so there's no new credential system. The person gets a personal link (`/inventory/?t=<token>`) that signs them in on their phone for 30 days.
-  - **The token alone isn't enough.** Bio links get emailed and sometimes forwarded (a parent, a castmate), so a bio token must not automatically give inventory access. Access also requires the person to be on an **Inventory Access list**: a small WP table (`tlt_inv_access`: first/last name, modules), edited by admins in the app. It's not a sheet tab, so it survives season rollover. Not on the list → the link just shows "ask Blake for access."
-  - **Token-based users are capped at volunteer rights:** search, view, tool checkout/return, report a problem, log Lost & Found, send concessions requests. No retire, no label voiding, no rental pricing, no reports.
-  - Revoking = remove the row from the list. No need to re-mint the token (which would break their bio link).
+- **Non-staff: email sign-in code (decided 2026-12-03; replaces the bio-token link idea, so nobody keeps a link or a password).**
+  - **Flow:** open `/inventory/` → "Sign in with email" → type your email → if it's in the **Contactbook**, the site emails a **6-digit code** → type it → signed in on that phone for **90 days**.
+  - **A code, not a link:** on iPhones an emailed link often opens in a different browser than the one the person was using, so the session lands in the wrong place. A code can be typed into the screen they're already on.
+  - **No passwords anywhere.** Nothing goes into the Contactbook. A shared sheet is the wrong place for passwords, even scrambled. Proving you own the email is the point, and choosing a password would need this same step plus a "forgot password" flow.
+  - **Mail:** Callboard's existing Resend mailer, so no new email setup. Subject "Your TLT Inventory code"; the body is only the code and "expires in 10 minutes".
+  - **Lookup:** case-insensitive email match against the Contactbook email column (read through Callboard's sheet helpers and cached). If two rows share an email, the newest name is used. The session stores first + last name, so history shows real names.
+  - **Access levels:**
+    - Anyone in the Contactbook signs in as a **volunteer**: search, filter, scan, verify, shelf check.
+    - **Editors** (add, edit, remove, attach barcodes) are a short list admins keep in the app, in the `tlt_inv_access` table by email. It's not a sheet tab, so it survives season rollover.
+    - Admins stay Blake and Andrew (`TLT_INV_ADMINS`).
+    - Removing an editor or blocking someone takes effect on their next request; it doesn't wait for the 90 days.
+  - **Safety:**
+    - Codes expire after 10 minutes and are good for one use. 5 wrong tries kills the code.
+    - At most 3 codes per email per hour, and a per-device limit on requests.
+    - The code is stored hashed, never in plain text.
+    - **The screen says the same thing whether or not the email is on file** ("If that email is on file, a code is on its way"), so strangers can't use it to find out who's in the Contactbook.
+  - **Staff keep the Callboard password option** on the same screen. The **shared volunteer password** stays as an option for audit nights, and an admin can turn it off by removing it from wp-config.
+  - **Build size:** about a day. Two endpoints (`POST /login/email` sends the code, `POST /login/code` checks it), a `wp_tlt_inv_codes` table, a sign-in screen with tabs (Email code / Password), and an editor list screen for admins. Test end to end on Live Link with Blake's own email before deploying.
 - Anyone who scans a label without being signed in (a renter, a stranger) gets a minimal "Tacoma Little Theatre property — please return to…" page with no internal detail.
 
 ---
@@ -391,7 +404,7 @@ Checked on the live server (read-only): 8.2 GB free, Callboard sign-in present, 
 - No label printer yet; buying one is the step after the label design is proven.
 
 - Scripts & Scores: **TLT-owned only**; licensor rentals not tracked.
-- Non-staff access: **Contactbook bio token + Inventory Access allowlist**, volunteer-level rights only.
+- Non-staff access: **email sign-in code** checked against the Contactbook (decided 2026-12-03, replaced the bio-token idea); volunteer rights unless on the editor list.
 - Admins: **Blake and Andrew**.
 - Locations: the **175 Airtable locations are still accurate**. Import them as-is; the audit fixes stragglers.
 - Concessions: **support staff + office manager** count stock. **House managers send low/out requests** that notify the office manager (replaces the whiteboard).
