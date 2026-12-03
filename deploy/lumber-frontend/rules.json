@@ -1,0 +1,215 @@
+{
+  "_about": "Scene-shop storage rules for /lumber/. Each ruleset is an ordered list; the first row whose conditions all match wins. Dimensions in inches. Sheet goods use S (shortest side) and L (longest side); softwood uses T (thickness), W (width), L (length) - the app sorts the three numbers smallest to largest. Range syntax: '<12', '<=12', '>22', '>=54', '=1.5' (within 1/16\"), '12..<24' (12 up to but not 24), '>22..48' (over 22 up to and including 48). A row ends in 'to' (a location), 'goto' (another ruleset), or 'missing'. Optional 'rip': {\"T\": 0.75} tells them to rip/plane first and changes that dimension before continuing. Optional 'cut': {\"L\": 48} tells them to cut first. Optional 'note': extra text shown with the answer.",
+
+  "locationTypes": {
+    "cubby": { "label": "Cubby", "color": "#2563eb" },
+    "bay":   { "label": "Upright Bay", "color": "#15803d" },
+    "sheet": { "label": "Sheet Storage", "color": "#7c3aed" },
+    "long":  { "label": "Long Rack, Shelf", "color": "#c2410c" },
+    "wb":    { "label": "Under the Work Bench", "color": "#b8252f" },
+    "swb":   { "label": "Softwood Bay", "color": "#a16207" },
+    "trash": { "label": "Trash", "color": "#dc2626" }
+  },
+
+  "materials": [
+    { "id": "plywood", "quick": ["12", "24", "48", "96"], "name": "Plywood", "kind": "sheet", "thicknesses": [
+      { "label": "1/8\"", "rules": "ply_18" },
+      { "label": "1/4\"", "rules": "ply_14" },
+      { "label": "3/8\"", "rules": "ply_mid" },
+      { "label": "1/2\"", "rules": "ply_mid" },
+      { "label": "5/8\"", "rules": "ply_mid" },
+      { "label": "3/4\"", "rules": "ply_34" }
+    ]},
+    { "id": "mdf", "quick": ["12", "24", "48", "96"], "name": "MDF", "kind": "sheet", "thicknesses": [
+      { "label": "Under 1/4\"", "rules": "mdf_thin" },
+      { "label": "1/4\"", "rules": "mdf_14" },
+      { "label": "1/2\"", "rules": "mdf_12" },
+      { "label": "3/4\"", "rules": "mdf_34" }
+    ]},
+    { "id": "masonite", "quick": ["24", "48", "96"], "name": "Masonite", "kind": "sheet", "thicknesses": [
+      { "label": "1/8\"", "rules": "masonite" },
+      { "label": "1/4\"", "rules": "masonite" }
+    ]},
+    { "id": "softwood", "quick": ["3/4", "1 1/2", "3 1/2", "5 1/2", "96"], "name": "Softwood", "kind": "stick", "rules": "softwood",
+      "options": [ { "id": "tread", "label": "Stair tread (1 1/16\")" } ] },
+    { "id": "particle", "name": "Particle Board", "kind": "sheet", "thicknesses": [] },
+    { "id": "melamine", "name": "Melamine", "kind": "sheet", "thicknesses": [] },
+    { "id": "xps", "name": "Foam (XPS)", "kind": "sheet", "thicknesses": [] },
+    { "id": "eps", "name": "Foam (EPS)", "kind": "sheet", "thicknesses": [] },
+    { "id": "other", "name": "Other", "kind": "sheet", "thicknesses": [],
+      "_note": "Plastics, sheet metal, foamcore, etc." }
+  ],
+
+  "rulesets": {
+
+    "cubby_grid": [
+      {"S": "12..<24", "L": "<24", "cut": {"S": 12, "L": 12}, "to": "cubby:B6"},
+      {"S": "12..<24", "L": "24..<36", "cut": {"S": 12, "L": 24}, "to": "cubby:C6"},
+      {"S": "12..<24", "L": "36..<48", "cut": {"S": 12, "L": 36}, "to": "cubby:D6"},
+      {"S": "12..<24", "L": "48..<54", "cut": {"S": 12, "L": 48}, "to": "cubby:B7"},
+      {"S": "24..<36", "L": "<36", "cut": {"S": 24, "L": 24}, "to": "cubby:A6"},
+      {"S": "24..<36", "L": "36..<48", "cut": {"S": 24, "L": 36}, "to": "cubby:A8"},
+      {"S": "24..<36", "L": "48..<54", "cut": {"S": 24, "L": 48}, "to": "cubby:B8"},
+      {"S": "36..<48", "L": "<48", "cut": {"S": 36, "L": 36}, "to": "cubby:C7"},
+      {"S": "36..<48", "L": "48..<54", "cut": {"S": 36, "L": 48}, "to": "cubby:D8"},
+      {"S": "48..<54", "L": "<54", "cut": {"S": 48, "L": 48}, "to": "cubby:E6"}
+    ],
+
+    "ply_18": [
+      {"L": "<54", "S": "<12", "to": "trash"},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<8", "to": "trash"},
+      {"L": ">=54", "S": "8..22", "to": "bay:13"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:8"}
+    ],
+    "ply_14": [
+      {"L": "<54", "S": "<12", "to": "trash"},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<8", "to": "trash"},
+      {"L": ">=54", "S": "8..22", "to": "bay:12"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:6"}
+    ],
+    "ply_mid": [
+      {"L": "<54", "S": "<1.5", "to": "trash"},
+      {"L": "<18", "S": "<12", "to": "trash"},
+      {"S": "1.5..3", "L": "18..<30", "to": "cubby:A2"},
+      {"S": "1.5..3", "L": "30..<54", "to": "cubby:B2", "cut": {"L": 48}},
+      {"S": ">3..6", "L": "18..<54", "to": "cubby:C2", "cut": {"L": 48}},
+      {"S": ">6..<12", "L": "18..<30", "to": "cubby:D2"},
+      {"S": ">6..<12", "L": "30..<54", "to": "cubby:E2", "cut": {"L": 48}},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<1.5", "to": "trash"},
+      {"L": ">=54", "S": "1.5..22", "to": "bay:5"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:4"}
+    ],
+    "ply_34": [
+      {"L": "<54", "S": "<1.5", "to": "trash"},
+      {"L": "<18", "S": "<12", "to": "trash"},
+      {"S": "1.5..3", "L": "18..<30", "to": "cubby:A3"},
+      {"S": "1.5..3", "L": "30..<54", "to": "cubby:B3", "cut": {"L": 48}},
+      {"S": ">3..6", "L": "18..<30", "to": "cubby:C3"},
+      {"S": ">3..6", "L": "30..<54", "to": "cubby:D3", "cut": {"L": 48}},
+      {"S": ">6..<12", "L": "18..<30", "to": "cubby:E3"},
+      {"S": ">6..<12", "L": "30..<42", "to": "cubby:E4"},
+      {"S": ">6..<12", "L": "42..<54", "to": "cubby:E5", "cut": {"L": 48}},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<1.5", "to": "trash"},
+      {"L": ">=54", "S": "1.5..<6", "to": "bay:3"},
+      {"L": ">=54", "S": "6..22", "to": "bay:4"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:1"}
+    ],
+
+    "mdf_thin": [
+      {"L": "<54", "S": "<12", "to": "trash"},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<8", "to": "trash"},
+      {"L": ">=54", "S": "8..22", "to": "bay:13"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:7"}
+    ],
+    "mdf_14": [
+      {"L": "<54", "S": "<12", "to": "trash"},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<2", "to": "trash"},
+      {"L": ">=54", "S": "2..22", "to": "bay:12"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:6"}
+    ],
+    "mdf_12": [
+      {"L": "<54", "S": "<2", "to": "trash"},
+      {"L": "<18", "S": "<12", "to": "trash"},
+      {"S": "2..<6", "L": "18..<30", "to": "cubby:A5"},
+      {"S": "2..<6", "L": "30..<54", "to": "cubby:B5", "cut": {"L": 48}},
+      {"S": "6..<12", "L": "18..<30", "to": "cubby:C5"},
+      {"S": "6..<12", "L": "30..<54", "to": "cubby:D5", "cut": {"L": 48}},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<1.5", "to": "trash"},
+      {"L": ">=54", "S": "1.5..6", "to": "bay:8"},
+      {"L": ">=54", "S": ">6..22", "to": "bay:10"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:5"}
+    ],
+    "mdf_34": [
+      {"L": "<54", "S": "<2", "to": "trash"},
+      {"L": "<18", "S": "<12", "to": "trash"},
+      {"S": "2..<6", "L": "18..<30", "to": "cubby:A4"},
+      {"S": "2..<6", "L": "30..<54", "to": "cubby:B4", "cut": {"L": 48}},
+      {"S": "6..<12", "L": "18..<30", "to": "cubby:C4"},
+      {"S": "6..<12", "L": "30..<54", "to": "cubby:D4", "cut": {"L": 48}},
+      {"L": "<54", "S": ">=12", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<1.5", "to": "trash"},
+      {"L": ">=54", "S": "1.5..6", "to": "bay:9"},
+      {"L": ">=54", "S": ">6..22", "to": "bay:11"},
+      {"L": ">=54", "S": ">22..48", "to": "sheet:2"}
+    ],
+
+    "masonite": [
+      {"L": "<54", "S": "<24", "to": "trash"},
+      {"L": "<54", "S": ">=24", "goto": "cubby_grid"},
+      {"L": ">=54", "S": "<22", "to": "trash"},
+      {"L": ">=54", "S": "22..48", "to": "sheet:9"}
+    ],
+
+    "softwood": [
+      {"opt": "tread", "goto": "sw_tread"},
+      {"T": "=0.75", "goto": "sw_34"},
+      {"T": "=1.5", "goto": "sw_15"},
+      {"T": "<0.75", "to": "trash"},
+      {"T": ">0.75..<1.375", "rip": {"T": 0.75}, "goto": "sw_34"},
+      {"T": ">1.5..<3.5", "rip": {"T": 1.5}, "goto": "sw_15"},
+      {"T": ">=3.5", "goto": "sw_post"}
+    ],
+    "sw_tread": [
+      {"W": "<1.5", "to": "trash"},
+      {"L": "<18", "to": "trash"},
+      {"L": ">=18", "to": "swb"}
+    ],
+    "sw_34": [
+      {"W": "<1.5", "to": "trash"},
+      {"L": "<18", "to": "trash"},
+      {"W": "1.5..3.5", "L": "18..24", "to": "cubby:A1"},
+      {"W": "1.5..3.5", "L": ">24..<54", "to": "cubby:C1", "cut": {"L": 48}},
+      {"W": "1.5..3.5", "L": "54..96", "to": "bay:7"},
+      {"W": "1.5..3.5", "L": ">96", "to": "long:5"},
+      {"W": ">3.5..11.5", "L": "18..24", "to": "cubby:B1"},
+      {"W": ">3.5..11.5", "L": ">24..<54", "to": "cubby:D1", "cut": {"L": 48}},
+      {"W": ">3.5..11.5", "L": "54..96", "to": "bay:7"},
+      {"W": ">3.5..11.5", "L": ">96", "to": "long:5"}
+    ],
+    "sw_15": [
+      {"W": "=1.5", "goto": "sw_2x2"},
+      {"W": "=3.5", "goto": "sw_2x4"},
+      {"W": ">1.5..<3.5", "goto": "sw_milled"},
+      {"W": ">3.5", "goto": "sw_2x"}
+    ],
+    "sw_2x2": [
+      {"L": "<30", "to": "trash"},
+      {"L": "30..<54", "to": "cubby:E1", "cut": {"L": 48}},
+      {"L": "54..96", "to": "bay:6"},
+      {"L": ">96", "to": "long:5"}
+    ],
+    "sw_milled": [
+      {"L": "<30", "to": "trash"},
+      {"L": "30..<54", "to": "swb", "cut": {"L": 48}},
+      {"L": "54..96", "to": "bay:6"},
+      {"L": ">96", "to": "long:5"}
+    ],
+    "sw_2x4": [
+      {"L": "<12", "to": "trash"},
+      {"L": "=96", "to": "bay:1"},
+      {"L": "12..<54", "to": "wb", "cut": {"L": 48}},
+      {"L": "54..<96", "to": "bay:2"},
+      {"L": ">96..120", "to": "long:1"},
+      {"L": ">120", "to": "long:2"}
+    ],
+    "sw_2x": [
+      {"L": "<18", "to": "trash"},
+      {"L": "18..<54", "to": "swb", "cut": {"L": 48}},
+      {"L": "54..96", "to": "bay:14"},
+      {"L": ">96", "to": "long:3 or 4", "note": "Whichever shelf has more room."}
+    ],
+    "sw_post": [
+      {"L": "<12", "to": "trash"},
+      {"L": "12..<54", "to": "swb", "cut": {"L": 48}},
+      {"L": "54..96", "to": "bay:15"},
+      {"L": ">96", "to": "long:5"}
+    ]
+  }
+}
