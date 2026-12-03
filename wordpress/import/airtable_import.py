@@ -288,7 +288,7 @@ class Photos:
 
 # An item with any sign of use in the app belongs to the app, not to the import.
 TOUCHED = f"""(COALESCE(updated_by,'') <> 'Airtable import' OR verified_at IS NOT NULL
-               OR last_seen_at IS NOT NULL OR status = 'retired'
+               OR last_seen_at IS NOT NULL OR status <> 'available'
                OR id IN (SELECT item_id FROM {P}log WHERE item_id IS NOT NULL))"""
 
 
@@ -299,6 +299,7 @@ def app_changes(cur):
         "items added in the app": f"SELECT COUNT(*) FROM {P}items WHERE airtable_id IS NULL",
         "items deleted in the app": f"SELECT COUNT(*) FROM {P}tombstones",
         "history entries": f"SELECT COUNT(*) FROM {P}log",
+        "shelf checks": f"SELECT COUNT(*) FROM {P}audits",
     }
     out = {}
     for what, sql in checks.items():
@@ -362,6 +363,9 @@ class Importer:
         # A label already pointing at something else is a real clash; an unassigned one can be claimed.
         if hit and (hit[0] or hit[1]) and (hit[0] != item_id or hit[1] != location_id):
             self.label_clash.append(code)
+            # Keep every owner of a shared barcode so the scanner can ask which one it is.
+            self.q(f"INSERT IGNORE INTO {P}label_shares (code,item_id,location_id) VALUES (%s,%s,%s)",
+                   (code, item_id or 0, location_id or 0))
             return
         self.q(f"""INSERT INTO {P}labels (code,item_id,location_id,medium,status,legacy,assigned_at)
                    VALUES (%s,%s,%s,'legacy_barcode',%s,1,NOW())
@@ -661,7 +665,7 @@ def main():
     if not row:
         sys.exit("tlt-inventory tables/secret missing — activate the TLT Inventory plugin in wp-admin first.")
     secret = row[0]
-    cur.execute(f"SHOW TABLES LIKE '{P}tombstones'")
+    cur.execute(f"SHOW TABLES LIKE '{P}audits'")
     if not cur.fetchone():
         sys.exit("The plugin's tables are out of date: load any page on the site once, then run this again.")
 
@@ -671,7 +675,7 @@ def main():
             sys.exit("--reset refused: it would erase work done in the app ("
                      + ", ".join(f"{n} {what}" for what, n in changes.items())
                      + "). Run without --reset; app changes are kept.")
-        for t in ("photos", "labels", "locations", "items", "issues", "log", "loans", "loan_items", "parties",
+        for t in ("photos", "labels", "label_shares", "locations", "items", "issues", "log", "loans", "loan_items", "parties",
                   "con_products", "con_suppliers", "shopping_list"):
             cur.execute(f"DELETE FROM {P}{t}")
         print("Reset: imported inventory tables cleared.")
@@ -713,7 +717,7 @@ def main():
     for e in photos.errors[:10]:
         print("   ", e)
     if im.label_clash:
-        print(f"Legacy barcodes used by more than one record (kept the first): {len(im.label_clash)}",
+        print(f"Legacy barcodes used by more than one record (scanner asks which): {len(im.label_clash)}",
               im.label_clash[:10])
     if im.unmapped:
         print(f"Values not in inv_value_map.csv (kept as kind tags): {len(im.unmapped)}",

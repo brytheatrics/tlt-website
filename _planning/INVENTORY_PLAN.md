@@ -176,7 +176,9 @@ Today: a house manager writes it on the concessions whiteboard, and the office m
 - **NFC tags for costumes** (decided 2026-12-01): QR labels on fabric fade and go through the wash, so costumes get **laundry-safe NFC tags** sewn into a seam (about $0.30–1 each). An iPhone or Android held against the tag opens the same `/i/<code>` page, with no camera and no app. The app writes the URL onto the tag, or the tag is bought pre-encoded. QR for props/scenic/furniture, NFC for costumes, same label record (`labels.medium ENUM(qr,nfc)`). In-app scan flows accept either.
 - **Location labels** use the same system (`/l/<code>`). Scanning one shows everything on that shelf.
 - **Old barcodes keep working.** `TLT0xxxx` and `PROPS-15-C` values import as `legacy` labels, and the in-app scanner reads 1D barcodes too, so re-labeling can be gradual.
-- **Printer:** a Brother QL-series or Zebra-class thermal label printer. Synthetic/polyester labels for props, furniture and scenic. Costumes use NFC (above). **Label images must not hard-code a tape size** until the printer is chosen. Before buying, confirm the model can print from a phone browser (AirPrint for iPhones, which are about 50% of TLT's traffic) as well as from a laptop. The app produces label images at the exact tape size, single or in batches ("print 50 blank labels").
+- **Printer (revised 2026-12-02):** **Blake prefers a Wi-Fi direct thermal printer in the (dark, cool) prop room.** Pick: **Rollo Wireless X1040**, $279.99, no ribbon, lists 2" x 1" labels; with 2" x 1" *polypropylene* direct thermal labels, about $11 per 1,300. Not bought; driverless Windows printing is unproven for us. Keep the helper printer-independent. Longest-lasting alternative: thermal *transfer* with wired network and polyester labels (researched 2026-12-02: **TSC TE210**, about $336, Ethernet built in, accepts ZPL, 2-year printer warranty; alternative Zebra ZD421t Ethernet `ZD4A042-301E00EZ`, about $746. Labels: 2" x 1" white polyester, permanent, 1" core, about $19 per 1,375. Needs a **resin** ribbon with ink coated **outside**; confirm ribbon fit and label roll size with the seller). Direct thermal can fade with heat, light and rubbing, so labels near stage lights or windows may need reprinting. Costumes use NFC (above). **Label images must not hard-code a tape size** until the printer is chosen.
+- **Print on demand, no printer setup on phones:** tapping Print adds a job to a queue on the website. A helper on an **always-on computer at the theatre** (Blake confirmed there is one, 2026-12-02; which one is TBD) polls the queue over HTTPS and sends jobs to the printer on the local network. Works from cell data and needs no inbound firewall ports. Jobs wait if the computer or printer is off, and the app shows printed / waiting.
+- **Label content:** QR, item name, location, short code (about 2" x 1"). Single or batches ("print 50 blank labels"). Offer "Reprint label" when an item's location changes.
 
 ### Phone-first app
 - **Offline scan queue** (decided 2026-12-01): scans and edits made with no signal are **saved on the phone and sent when signal returns**, never silently dropped. A small badge shows "3 waiting to sync." If the server rejects a queued action (e.g. the item was already checked out by someone else), it shows up for the person to resolve.
@@ -208,6 +210,7 @@ Today: a house manager writes it on the concessions whiteboard, and the office m
 ### Who and auth (decided: personal sign-ins, reuse Callboard passwords)
 - Every checkout and edit records **who** did it, or the history is useless.
 - **Staff sign in with the same password they use for Callboard.** Callboard's `tlt_callboard_login()` checks the password against **Theatre tab col C** of the current season sheet and returns role + name, with 30-day sessions. Inventory calls that same function (the Callboard plugin is on the same site), so there's no second password list to maintain.
+- **For launch (decided 2026-12-02): one shared volunteer password**, set as `TLT_INV_SHARED_PASSWORD` in wp-config (never in the repo). Search, filter and verify only; it asks for a name. Wrong guesses are limited, and changing it signs out everyone who used the old one. Separate passwords and token links come later.
 - **Admins:** Blake and Andrew. Other Theatre-tab staff get editor rights; module access by role (support staff + office manager → Concessions; house managers → Concessions requests + Lost & Found).
 - **Non-staff (volunteers, crew, house managers not on the Theatre tab): Contactbook bio token + an allowlist.**
   - Everyone who has worked a show is already in the Contactbook, and `tlt_cb_ensure_bio_token()` mints a token on demand, so there's no new credential system. The person gets a personal link (`/inventory/?t=<token>`) that signs them in on their phone for 30 days.
@@ -348,6 +351,34 @@ shopping_list     -- id, module ENUM(shop,concessions), item, qty, photo_path,
 **Audit nights** run whenever slice 1 is live: volunteers, pizza, and an on-screen leaderboard of items verified that night.
 
 **AI photo tagging trial** (any time after slice 0): run it on about 50 imported items and show Blake the results before deciding to integrate.
+
+### Going live: verification release (planned 2026-12-02)
+
+Checked on the live server (read-only): 8.2 GB free, Callboard sign-in present, PHP 8.2 with GD, table prefix `wp_`, no inventory plugin, folder or settings there yet.
+
+**Before (Blake):**
+1. Try scanning and one full shelf check on real labels with a phone over Live Link's https address.
+2. Volunteer password: Blake kept the short one for inventory (decided 2026-12-02); it lives only in wp-config.
+3. Give Andrew's name exactly as it appears in Callboard (for `TLT_INV_ADMINS`).
+
+**Deploy (about an hour, nothing else on the live site changes):**
+1. Commit and push.
+2. Copy `wordpress/plugins/tlt-inventory/` to the server's plugins folder and the frontend (`index.html`, `thesaurus.json`, `vendor/`) to `public_html/inventory/`. Activate the plugin with `wp plugin activate tlt-inventory`, which creates the empty `wp_tlt_inv_*` tables.
+3. **Data: inventory tables only.** `mysqldump` just the `wp_tlt_inv_*` tables from Local and import them on the server. **Never `deploy/export_db.py`**: it is a full-site dump and would overwrite the live site.
+4. **Photos:** `uploads/tlt-inventory/` (976 MB, 7,082 files) as one tar file over scp, unpacked in place. The folder name is the secret path, so copy it unchanged.
+5. In the server's `wp-config.php` (never the repo): `TLT_INV_SHARED_PASSWORD` and `TLT_INV_ADMINS`. **Do not** set `TLT_INV_DEV_PASSWORD` there.
+6. Purge the Cloudways Full Page Cache. If the dashboard allows it, exclude `/inventory/` and `/wp-json/inventory/` from caching.
+
+**Check on the live site:**
+- Signed out, `/wp-json/inventory/v1/catalog` refuses (401). That proves the cache isn't serving the catalog to strangers.
+- Item, photo, label and location counts match Local (2,956 / 3,392 / 3,079 / 206).
+- Phone: volunteer password signs in, asks for a name, can't edit. Blake's Callboard password signs in as admin. The camera scan works (live site is https). One real shelf check finishes and saves.
+
+**After:**
+- **The live site is now the only copy that counts.** Stop editing on tlt.local; never re-run the Airtable import against the live server.
+- Cloudways backups include these tables. Check how often backups run before audit nights start.
+- Once the live data checks out: delete the Airtable token and copy `archive/airtable/` to TLT-SERVER.
+- **Undo, if needed:** deactivate the plugin and remove `/inventory/`. The rest of the site isn't touched.
 
 ---
 

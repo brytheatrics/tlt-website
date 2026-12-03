@@ -215,6 +215,28 @@
   .related { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
   .rel-b { border: 1px solid #d1d5db; background: #fff; border-radius: 999px; padding: 4px 11px; font-size: 14px; text-transform: capitalize; }
   .rel-b .oc { color: #9ca3af; font-size: 12px; }
+
+  /* ---------- scanner + shelf check ---------- */
+  .scan { position: fixed; inset: 0; z-index: 55; background: #000; color: #fff; }
+  .scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scan .aim { position: absolute; left: 8%; right: 8%; top: 30%; height: 24%; border: 2px solid rgba(255,255,255,.85); border-radius: 14px; }
+  .scan-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,.55);
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 12px; }
+  .scan-top b { flex: 1; }
+  .scan-x { border: 0; color: #fff; font-weight: 600; padding: 7px 16px; }
+  .scan-msg { position: absolute; left: 12px; right: 12px; top: 58%; background: #374151; border-radius: 12px; padding: 13px 14px; font-weight: 600; text-align: center; }
+  .scan-msg.good { background: var(--ok); } .scan-msg.warn { background: var(--warn); } .scan-msg.bad { background: var(--accent); }
+  .scan-bot { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); padding: 12px 14px calc(14px + var(--safe-b)); }
+  .scan-bot form { display: flex; gap: 8px; margin-bottom: 10px; }
+  .scan-bot input { flex: 1; min-width: 0; border: 0; border-radius: 10px; padding: 10px 12px; font-size: 16px; color: var(--ink); background: #fff; }
+  .pick { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 6px 0; }
+  .pick img, .crow img, .crow i { width: 46px; height: 46px; border-radius: 8px; object-fit: cover; background: var(--soft); flex: 0 0 auto; }
+  .pick small, .crow small { display: block; color: var(--muted); font-size: 13px; }
+  .crow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--soft); }
+  .crow .cn { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .cbtn { border: 1px solid #d1d5db; background: #fff; border-radius: 10px; min-width: 40px; min-height: 40px; padding: 0 8px; flex: 0 0 auto; }
+  .cbtn.tick { border-color: var(--ok); color: var(--ok); font-weight: 700; font-size: 18px; }
+  .cbtn.wide { font-size: 13px; font-weight: 600; } .cbtn.on { background: var(--ok); border-color: var(--ok); color: #fff; }
 </style>
 </head>
 <body>
@@ -222,9 +244,10 @@
 <div id="login" class="login hidden">
   <div class="logo">TLT</div>
   <h2 style="margin:0 0 4px">Inventory</h2>
-  <div style="color:var(--muted);font-size:14px">Sign in with your Callboard password</div>
+  <div style="color:var(--muted);font-size:14px">Sign in with your password</div>
   <form id="loginForm">
     <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+    <input id="vname" class="hidden" autocomplete="name" placeholder="Your name" maxlength="60" style="margin-top:0">
     <button class="btn" type="submit">Sign in</button>
     <div class="err" id="loginErr"></div>
   </form>
@@ -239,6 +262,9 @@
       </button>
       <h1 id="title">Inventory</h1>
       <button class="pill hidden" id="doneBtn" style="border:0;color:#fff;font-weight:600;padding:5px 14px">Done</button>
+      <button class="home hidden" id="scanBtn" aria-label="Scan a barcode" title="Scan a barcode">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M11 8v8M14 8v8M17 8v8"/></svg>
+      </button>
       <button class="pill hidden" id="addBtn" style="border:0;color:var(--accent);background:#fff;font-weight:600;padding:5px 12px">＋ Add</button>
       <span class="pill" id="who"></span>
     </div>
@@ -428,6 +454,7 @@ function buildIndex() {
              sortKey: name.replace(/^[^a-z0-9]+/, '') };   // '"Betsy" Dish' sorts under B
   });
   index.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  buildCodes();
 }
 
 async function loadCatalog(force) {
@@ -438,6 +465,8 @@ async function loadCatalog(force) {
       try { localStorage.setItem(LS.catalog, JSON.stringify(cat)); } catch (_) { /* storage full: keep in memory */ }
       buildIndex();
       if (route().name === 'list') renderList();
+      else if (route().name === 'checks') renderChecks();
+      else if (route().name === 'check' && checks[route().key]) renderCheck(route().key);
     }
   } catch (e) {
     if (e.status === 0 && cat) toast('Offline — showing the copy saved on this phone.');
@@ -559,6 +588,7 @@ const FACETS = [
   { k: 'loc',      label: 'Location' },
   { k: 'cond',     label: 'Condition',  order: () => Object.keys(COND_LABEL), name: v => COND_LABEL[v] || v },
   { k: 'status',   label: 'Verified',   order: () => ['yes', 'no'], name: v => v === 'yes' ? 'Verified' : 'Not yet verified' },
+  { k: 'avail',    label: 'Status',     order: () => ['available', 'missing', 'out'], name: v => ({ available: 'Available', missing: 'Missing', out: 'Checked out' }[v]) },
   { k: 'photo',    label: 'Photo',      order: () => ['yes', 'no'], name: v => v === 'yes' ? 'Has photo' : 'No photo' },
   { k: 'rental',   label: 'Public rental', order: () => ['yes', 'no'], name: v => v === 'yes' ? 'On public rentals' : 'Not on rentals' },
 ];
@@ -576,6 +606,7 @@ function facetValues(r) {
   fv.cond = r[10] ? [r[10]] : [];
   fv.status = [r[7] ? 'yes' : 'no'];
   fv.photo = [r[6] ? 'yes' : 'no'];
+  fv.avail = [r[5]];
   fv.rental = [r[8] ? 'yes' : 'no'];
   return fv;
 }
@@ -734,6 +765,8 @@ function route() {
   if ((m = h.match(/^item\/(\d+)\/edit$/))) return { name: 'edit', id: +m[1] };
   if ((m = h.match(/^item\/(\d+)$/))) return { name: 'item', id: +m[1] };
   if (h === 'new') return { name: 'new' };
+  if (h === 'check') return { name: 'checks' };
+  if ((m = h.match(/^check\/([a-f0-9]+)$/))) return { name: 'check', key: m[1] };
   return { name: 'list' };
 }
 window.addEventListener('hashchange', render);
@@ -752,8 +785,11 @@ const leaveNewOk = () => !newItemDirty() || confirm('Leave without saving this n
 $('#backBtn').addEventListener('click', () => {
   const r = route();
   if (r.name === 'new' && !leaveNewOk()) return;
+  if (r.name === 'check') { go('#/check', true); return; }
+  if (r.name === 'checks') { location.replace('#/'); return; }
   if (r.name === 'edit') go('#/item/' + r.id, true); else backToList();
 });
+$('#scanBtn').addEventListener('click', scanToOpen);
 $('#addBtn').addEventListener('click', () => { openedFromList = true; go('#/new'); });
 $('#doneBtn').addEventListener('click', backToList);
 // Home: from anywhere, back to the main inventory page with search + filters cleared.
@@ -775,11 +811,14 @@ function render() {
   $('#doneBtn').classList.toggle('hidden', r.name !== 'item');
   $('#who').classList.toggle('hidden', !inList);
   $('#addBtn').classList.toggle('hidden', !inList || !canEdit());
+  $('#scanBtn').classList.toggle('hidden', !inList);
   if (inList) openedFromList = false;
   if (inList) { $('#title').textContent = 'Inventory'; renderList(); }
   else if (r.name === 'item') renderItem(r.id);
   else if (r.name === 'edit') renderEdit(r.id);
   else if (r.name === 'new') renderEdit(null);
+  else if (r.name === 'checks') renderChecks();
+  else if (r.name === 'check') renderCheck(r.key);
   window.scrollTo(0, inList ? listScroll : 0);
 }
 
@@ -797,12 +836,14 @@ function renderCats() {
   const n = activeCount();
   $('#cats').innerHTML =
     `<button class="chip ${n ? 'on' : ''}" data-filters="1">☰ Filters${n ? ' (' + n + ')' : ''}</button>` +
+    `<button class="chip" data-check="1">☑ Shelf check</button>` +
     `<button class="chip ${!state.cat ? 'on' : ''}" data-cat="">All</button>` +
     keys.map(k => `<button class="chip ${state.cat === k ? 'on' : ''}" data-cat="${k}">${CAT_LABEL[k]}</button>`).join('');
 }
 $('#cats').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
   if (b.dataset.filters) { openFilters(); return; }
+  if (b.dataset.check) { go('#/check'); return; }
   state.cat = b.dataset.cat;
   state.shown = 60; listScroll = 0; renderList(); window.scrollTo(0, 0);
 });
@@ -823,7 +864,7 @@ function card(r) {
   return `<button class="card" data-id="${r[0]}">
     <div class="ph">${r[6] ? `<img loading="lazy" src="${esc(thumbUrl(r[6]))}" alt="">` : '<div class="noimg">No photo</div>'}
       <span class="badge">${esc((CAT_LABEL[r[2]] || r[2]).replace(/s$/, ''))}</span>
-      ${r[7] ? '' : '<span class="unv">unverified</span>'}</div>
+      ${r[5] === 'missing' ? '<span class="unv" style="background:var(--accent)">missing</span>' : r[7] ? '' : '<span class="unv">unverified</span>'}</div>
     <div class="txt"><div class="nm">${esc(r[1])}</div><div class="sub">${esc([where, r[9] > 1 ? '×' + r[9] : ''].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div>
   </button>`;
 }
@@ -957,6 +998,10 @@ async function renderItem(id) {
 }
 
 function verifyBox(it) {
+  if (it.status === 'missing') {
+    return `<div class="verify"><div style="flex:1"><b>Missing.</b> It wasn't found in the last shelf check.</div>
+      <button class="btn small" id="seenBtn">✓ I see it</button></div>`;
+  }
   if (it.verified_at) {
     return `<div class="verify ok">✓ Verified ${esc(fmtDate(it.verified_at))}${it.verified_by ? ' by ' + esc(it.verified_by) : ''}
       ${it.last_seen_at && it.last_seen_at !== it.verified_at ? ` · last seen ${esc(fmtDate(it.last_seen_at))}` : ''}</div>`;
@@ -975,7 +1020,10 @@ const REASONS = { sold: 'Sold', donated: 'Donated', trashed: 'Thrown away', brok
 
 function historyText(h) {
   let d = null; try { d = h.detail ? JSON.parse(h.detail) : null; } catch (_) {}
-  const fixed = { create: 'added it', verify: 'verified it', photo_add: 'added a photo', photo_replace: 'replaced a photo',
+  if (h.action === 'shelf_seen') return `seen in a shelf check${d && d.location ? ' of ' + d.location : ''}`;
+  if (h.action === 'missing') return `not found in a shelf check${d && d.location ? ' of ' + d.location : ''}`;
+  if (h.action === 'label') return 'added barcode ' + ((d && d.code) || '');
+  const fixed = { create: 'added it', found: 'found it again', verify: 'verified it', photo_add: 'added a photo', photo_replace: 'replaced a photo',
     photo_delete: 'deleted a photo', photo_main: 'changed the main photo', restore: 'restored it' };
   if (fixed[h.action]) return fixed[h.action];
   if (h.action === 'retire') return 'removed it — ' + (REASONS[d && d.reason] || '') + (d && d.note ? ` (${d.note})` : '');
@@ -1072,7 +1120,7 @@ async function markSeen(it) {
   const ok = await write('POST', `/items/${it.id}/seen`, {}, `Verify "${it.name}"`);
   // optimistic: update local catalog + page either way (queued writes still count)
   const r = cat && cat.items.find(x => x[0] === it.id);
-  if (r) { r[7] = 1; localStorage.setItem(LS.catalog, JSON.stringify(cat)); }
+  if (r) { r[7] = 1; if (r[5] === 'missing') r[5] = 'available'; localStorage.setItem(LS.catalog, JSON.stringify(cat)); }
   it.verified_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
   it.verified_by = me.name;
   if (ok !== null) toast('Verified — thanks!');
@@ -1196,7 +1244,9 @@ async function renderEdit(id) {
   const isNew = id === null;
   if (!canEdit()) { if (isNew) location.replace('#/'); else go('#/item/' + id, true); return; }
   const v = $('#view');
-  let it = isNew ? { name: '', category: state.cat || 'prop', qty: 1, tags: [] } : current && current.id === id && !current._offline ? current : null;
+  const pend = isNew ? pendingNew : null;     // started from a scanned barcode
+  pendingNew = null;
+  let it = isNew ? { name: '', category: state.cat || 'prop', qty: 1, tags: [], location_id: pend && pend.loc } : current && current.id === id && !current._offline ? current : null;
   if (!it) { v.innerHTML = '<div class="empty">Loading…</div>'; try { it = await fetchItem(id); } catch (e) { v.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; } }
   $('#title').textContent = isNew ? 'Add item' : 'Edit item';
   const newPhotos = [];                       // add form only: [{ file, url }], uploaded after the item is saved
@@ -1234,6 +1284,7 @@ async function renderEdit(id) {
 
   const draw = () => {
     v.innerHTML = `<form id="editForm" class="ef" autocomplete="off">
+      ${pend ? `<div class="verify ok">Barcode <b>${esc(pend.code)}</b> will be put on this item.</div>` : ''}
       ${isNew ? `<div class="fld"><span class="fl">Photos</span><div class="pm">
         ${newPhotos.map((p, i) => `<div class="p"><img src="${p.url}" alt="">${i ? '' : '<span class="main">Main</span>'}
           <div class="ops"><button type="button" data-rmphoto="${i}">Remove</button></div></div>`).join('')}
@@ -1345,7 +1396,7 @@ async function renderEdit(id) {
       };
       if (isAdmin) { body.rental_price = d.rental_price; body.public_rental = d.public_rental; }
       const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
-      if (isNew) { await saveNew({ ...body, client_key: clientKey }, btn); return; }
+      if (isNew) { await saveNew({ ...body, client_key: clientKey, ...(pend ? { label_code: pend.code } : {}) }, btn); return; }
       try {
         const saved = await write('POST', '/items/' + id, body, `Edit "${body.name}"`);
         if (saved) { current = saved; toast('Saved.'); loadCatalog(); }
@@ -1366,6 +1417,8 @@ async function renderEdit(id) {
       return;
     }
     newItemDirty = () => false;
+    const chk = pend && checks[pend.check];
+    if (chk && !(saved && saved.label_error)) { chk.unknown = chk.unknown.filter(x => x !== pend.code); saveChecks(); }
     if (!saved) { backToList(); return; }       // queued: it appears in the list once it syncs
     current = saved;
     let failed = 0;
@@ -1376,6 +1429,13 @@ async function renderEdit(id) {
       URL.revokeObjectURL(p.url);
     }
     toast(failed ? `Item added, but ${failed} photo${failed > 1 ? 's' : ''} didn't upload. Add ${failed > 1 ? 'them' : 'it'} again from the Photos box.` : 'Item added.');
+    if (saved.label_error) toast('Item added, but: ' + saved.label_error);
+    if (chk) {
+      chk.seen[saved.id] = 'scan'; saveChecks();
+      await loadCatalog();
+      if (route().name === 'new') go('#/check/' + chk.key, true);
+      return;
+    }
     loadCatalog();
     if (route().name === 'new') go('#/item/' + saved.id, true);
   }
@@ -1388,6 +1448,454 @@ async function renderEdit(id) {
 /** Random id; works on plain-http previews too, where crypto.randomUUID doesn't. */
 function randomKey() {
   return [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* =========================================================================
+ * Barcodes: look a scanned code up on the phone (works with no signal)
+ * ========================================================================= */
+let codeMap = new Map();   // lower-case code -> { items:Set, locs:Set }
+let rowById = new Map();
+
+function buildCodes() {
+  rowById = new Map((cat ? cat.items : []).map(r => [r[0], r]));
+  codeMap = new Map();
+  ((cat && cat.codes) || []).forEach(([code, item, loc]) => {
+    const k = code.trim().toLowerCase();
+    const e = codeMap.get(k) || { items: new Set(), locs: new Set() };
+    if (item) e.items.add(item);
+    if (loc) e.locs.add(loc);
+    codeMap.set(k, e);
+  });
+}
+
+/** Scanned text (or a future label link ending in /i/CODE or /l/CODE) -> what it belongs to. */
+function resolveCode(text) {
+  let code = String(text).trim().replace(/\s+/g, ' ');
+  const m = code.match(/\/[il]\/([A-Za-z0-9-]+)\/?$/);
+  if (m) code = m[1];
+  const e = codeMap.get(code.toLowerCase());
+  return { code, items: e ? [...e.items] : [], locs: e ? [...e.locs] : [] };
+}
+
+const locName = id => (cat && cat.locations[id] ? cat.locations[id][0].trim() : '');
+/** Some shelves were entered twice in Airtable under one name; treat them as one shelf. */
+const sameShelf = id => Object.keys(cat.locations).filter(k => locName(k).toLowerCase() === locName(id).toLowerCase()).map(Number)
+  .sort((a, b) => (a === id ? -1 : b === id ? 1 : a - b));
+
+function sheet(html) {
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="sheet">${html}</div>`;
+  document.body.appendChild(m);
+  return m;
+}
+
+/** Bottom sheet of choices: [[value, label, sub?, thumb?], …] -> value, or null. */
+function choose(title, options, note) {
+  return new Promise(resolve => {
+    const m = sheet(`<h3>${esc(title)}</h3>${note ? `<div class="hint" style="margin-bottom:8px">${esc(note)}</div>` : ''}
+      ${options.map(([, label, sub, thumb], i) => `<button class="pick" data-i="${i}">${thumb ? `<img src="${esc(thumb)}" alt="">` : ''}
+        <span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`).join('')}
+      <div class="actions"><button class="btn ghost" data-i="x" style="flex:1">Cancel</button></div>`);
+    m.addEventListener('click', e => {
+      const b = e.target.closest('[data-i]');
+      if (!b && e.target !== m) return;
+      m.remove();
+      resolve(!b || b.dataset.i === 'x' ? null : options[+b.dataset.i][0]);
+    });
+  });
+}
+const itemChoice = id => {
+  const r = rowById.get(id);
+  return r ? [id, r[1], r[4] ? locName(r[4]) : 'No location', r[6] ? thumbUrl(r[6]) : ''] : [id, 'Removed item', '', ''];
+};
+
+/* =========================================================================
+ * Camera scanner. The reader library is served from our own site and runs on
+ * the phone; pictures are never sent anywhere.
+ * ========================================================================= */
+let zx = null;
+function loadReader() {
+  return zx || (zx = (async () => {
+    const base = '/inventory/vendor/zxing/';
+    if (!window.ZXingWASM) await new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = base + 'reader.js'; s.onload = ok; s.onerror = () => no(new Error('load'));
+      document.head.appendChild(s);
+    });
+    const res = await fetch(base + 'zxing_reader.wasm');
+    if (!res.ok) throw new Error('load');
+    const wasmBinary = await res.arrayBuffer();
+    await ZXingWASM.prepareZXingModule({ overrides: { wasmBinary, locateFile: p => base + p }, fireImmediately: true });
+    return ZXingWASM;
+  })().catch(e => { zx = null; throw e; }));
+}
+// Code 128 = our old labels; QR = the new ones. Product barcodes printed on props are ignored on purpose.
+const READ_OPTS = { formats: ['Code128', 'QRCode'], tryHarder: true, maxNumberOfSymbols: 4 };
+
+let audio = null;
+function beep(good) {
+  try {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = good ? 1200 : 300; g.gain.value = 0.15;
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (good ? 0.09 : 0.25));
+  } catch (_) { /* sound is optional */ }
+  if (navigator.vibrate) navigator.vibrate(good ? 40 : [60, 50, 60]);
+}
+
+/**
+ * onCode(text, scanner) runs for each new code; it may return { kind: 'good'|'warn'|'bad', msg }.
+ * Scanning pauses until it finishes, so it can ask a question.
+ */
+function openScanner({ title, onCode }) {
+  const m = document.createElement('div');
+  m.className = 'scan';
+  m.innerHTML = `<video playsinline muted></video><div class="aim"></div>
+    <div class="scan-top"><b>${esc(title)}</b><button class="pill scan-x">Done</button></div>
+    <div class="scan-msg hidden"></div>
+    <div class="scan-bot">
+      <form><input placeholder="Or type the code" autocomplete="off" autocapitalize="characters" enterkeyhint="go"><button class="btn small">Go</button></form>
+      <div class="row"><button class="btn ghost small scan-photo" type="button">Take a photo instead</button>
+        <button class="btn ghost small scan-torch hidden" type="button">Light</button></div></div>`;
+  document.body.appendChild(m);
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (_) { /* no sound */ }
+
+  const video = m.querySelector('video'), msg = m.querySelector('.scan-msg'), canvas = document.createElement('canvas');
+  let stream = null, closed = false, busy = false, last = { t: '', at: 0, handled: false }, msgTimer;
+  const say = (text, kind, keep) => {
+    msg.textContent = text; msg.className = 'scan-msg ' + (kind || '');
+    clearTimeout(msgTimer);
+    if (!keep) msgTimer = setTimeout(() => msg.classList.add('hidden'), 3500);
+  };
+  const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+  const onVis = () => { if (document.hidden) stop(); else if (!closed && !stream) start(); };
+  const onHash = () => scanner.close();
+  const scanner = { close() {
+    if (closed) return;
+    closed = true; stop(); m.remove();
+    document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('hashchange', onHash);
+  } };
+  const handle = async text => {
+    if (busy || closed) return;
+    busy = true;
+    try {
+      const r = await onCode(text, scanner);
+      if (r && !closed) { beep(r.kind === 'good'); say(r.msg, r.kind); }
+    } catch (e) { if (!closed) { beep(false); say(e.message || 'Something went wrong.', 'bad'); } }
+    last.at = Date.now();      // don't instantly re-read the label still in view
+    busy = false;
+  };
+
+  async function start() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      say('The live camera needs a secure (https) address. Take a photo of the barcode or type the code.', 'warn', true);
+      return;
+    }
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      if (closed || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
+      stop(); stream = s; video.srcObject = s; await video.play();
+      const track = s.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
+      const torch = m.querySelector('.scan-torch');
+      torch.classList.toggle('hidden', !caps.torch);
+      let lit = false;
+      torch.onclick = () => { lit = !lit; track.applyConstraints({ advanced: [{ torch: lit }] }).catch(() => {}); };
+      loop(s);
+    } catch (e) {
+      if (!closed) say(e.name === 'NotAllowedError' ? 'Camera access is off for this site. Allow it, or take a photo or type the code.'
+        : 'Couldn\'t start the camera. Take a photo or type the code.', 'bad', true);
+    }
+  }
+
+  async function loop(s) {
+    let reader;
+    try { reader = await loadReader(); }
+    catch (_) { if (!closed) say('The scanner couldn\'t load. Check your connection, or type the code.', 'bad', true); return; }
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    while (!closed && stream === s) {
+      if (!busy && video.videoWidth) {
+        // Middle band of the picture, where the aiming box is.
+        const vw = video.videoWidth, vh = video.videoHeight, sh = Math.round(vh * 0.6), scale = Math.min(1, 1280 / vw);
+        canvas.width = Math.round(vw * scale); canvas.height = Math.round(sh * scale);
+        ctx.drawImage(video, 0, (vh - sh) / 2, vw, sh, 0, 0, canvas.width, canvas.height);
+        try {
+          const found = (await reader.readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), READ_OPTS)).filter(x => x.isValid && x.text);
+          if (found.length && !closed && !busy) {
+            const t = found[0].text, now = Date.now();
+            if (t !== last.t || now - last.at > 2000) last = { t, at: now, handled: false };   // first sight
+            else if (!last.handled) { last.handled = true; handle(t); }                        // same again: trust it
+            else last.at = now;                                                                 // still in view
+          }
+        } catch (_) { /* unreadable frame */ }
+      }
+      await new Promise(r => setTimeout(r, 90));
+    }
+  }
+
+  m.querySelector('.scan-x').onclick = () => scanner.close();
+  m.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const inp = e.target.querySelector('input'), t = inp.value.trim();
+    if (t) { inp.value = ''; inp.blur(); handle(t); }
+  };
+  m.querySelector('.scan-photo').onclick = async () => {
+    const file = await pickPhoto();
+    if (!file || closed) return;
+    say('Reading the photo…', '', true);
+    try {
+      const reader = await loadReader();
+      const found = (await reader.readBarcodes(await shrink(file, 2400), READ_OPTS)).filter(x => x.isValid && x.text);
+      const codes = [...new Set(found.map(x => x.text))];
+      if (!codes.length) { beep(false); say('No barcode found in that photo. Get closer and keep it flat and sharp.', 'bad'); return; }
+      handle(codes.length === 1 ? codes[0] : (await choose('Which barcode?', codes.map(c => [c, c]))) || '');
+    } catch (_) { say('Couldn\'t read that photo.', 'bad'); }
+  };
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('hashchange', onHash);
+  start();
+  return scanner;
+}
+
+/* ---------- Scan button: jump to whatever was scanned ---------- */
+function scanToOpen() {
+  openScanner({ title: 'Scan an item or shelf', async onCode(text, sc) {
+    if (!text) return null;
+    const hit = resolveCode(text);
+    if (hit.items.length) {
+      const id = hit.items.length === 1 ? hit.items[0]
+        : await choose('Which one is it?', hit.items.map(itemChoice), `Barcode ${hit.code} is on more than one item.`);
+      if (!id) return null;
+      sc.close();
+      openedFromList = true; go('#/item/' + id);
+      if (rowById.has(id)) seeItem(id, true);      // scanning it means it's here
+      return null;
+    }
+    if (hit.locs.length) {
+      const loc = hit.locs[0];
+      const act = await choose(locName(loc), [['check', 'Check this shelf', 'Scan everything on it and see what\'s missing'], ['list', 'See what should be here']]);
+      if (!act) return null;
+      sc.close();
+      if (act === 'check') startCheck(loc);
+      else { clearFilters(); filt.f.loc = new Set(sameShelf(loc).map(String)); state.q = ''; state.cat = ''; $('#q').value = ''; renderList(); window.scrollTo(0, 0); }
+      return null;
+    }
+    if (!canEdit()) return { kind: 'bad', msg: `${hit.code} isn't on anything in the inventory.` };
+    const act = await choose(`${hit.code} isn't on anything yet`, [['new', 'Add a new item with it'], ['attach', 'Put it on an existing item']]);
+    if (!act) return null;
+    if (act === 'attach') { const id = await attachCode(hit.code); return id ? { kind: 'good', msg: `${hit.code} is now on ${rowById.get(id)[1]}.` } : null; }
+    sc.close();
+    pendingNew = { code: hit.code }; openedFromList = true; go('#/new');
+    return null;
+  } });
+}
+
+/** Tell the server an item was seen (queued if there's no signal), and update this phone's copy. */
+async function seeItem(id, quiet) {
+  const r = rowById.get(id);
+  try { await write('POST', `/items/${id}/seen`, {}, `Verify "${r[1]}"`); }
+  catch (e) { if (!quiet) toast(e.message); return; }
+  r[7] = 1; if (r[5] === 'missing') r[5] = 'available';
+  saveCatalog();
+  if (route().name === 'item' && route().id === id) renderItem(id);
+}
+function saveCatalog() { try { localStorage.setItem(LS.catalog, JSON.stringify(cat)); } catch (_) { /* storage full: keep in memory */ } }
+
+/** Put an unused barcode on an item the person picks. Returns the item id, or null. */
+async function attachCode(code, firstIds = []) {
+  const first = new Set(firstIds);
+  const rows = [...cat.items].sort((a, b) => first.has(b[0]) - first.has(a[0]) || a[1].localeCompare(b[1]));
+  const label = r => `${r[1]} · ${r[4] ? locName(r[4]) : 'no location'} · #${r[0]}`;
+  const byLabel = new Map(rows.map(r => [label(r), r[0]]));
+  const pick = await pickFrom({ title: `Put ${code} on…`, multi: false, allowNew: false, options: [...byLabel.keys()].map(l => [l, 0]), selected: [] });
+  const id = pick && byLabel.get(pick[0]);
+  if (!id) return null;
+  await write('POST', '/labels/attach', { code, item_id: id }, `Barcode ${code}`);
+  (cat.codes = cat.codes || []).push([code, id, 0]);
+  rowById.get(id)[7] = 1;
+  saveCatalog(); buildIndex();
+  return id;
+}
+
+/* =========================================================================
+ * Shelf check: scan everything on a shelf, see what's missing. Progress is
+ * kept on this phone (pause any time); nothing is sent until Finish.
+ * ========================================================================= */
+let pendingNew = null;     // { code, loc?, check? } for the next add form
+let checks = {};
+try { checks = JSON.parse(localStorage.getItem('tltInv.checks') || '{}'); } catch (_) { /* start empty */ }
+function saveChecks() {
+  try { localStorage.setItem('tltInv.checks', JSON.stringify(checks)); }
+  catch (_) { toast('This phone is out of storage, so progress may not be kept. Finish this shelf soon.'); }
+}
+
+function startCheck(loc) {
+  const locs = sameShelf(loc), name = locName(loc);
+  let c = Object.values(checks).find(x => !x.done && x.name.toLowerCase() === name.toLowerCase());
+  if (!c) {
+    c = { key: randomKey(), name, desc: cat.locations[loc][2] || '', locs, started: Math.floor(Date.now() / 1000), seen: {}, move: {}, unknown: [] };
+    checks[c.key] = c; saveChecks();
+  }
+  go('#/check/' + c.key, route().name === 'checks');
+}
+
+/** Where each item stands right now. */
+function checkState(c) {
+  const here = cat.items.filter(r => c.locs.includes(r[4])).map(r => r[0]), hereSet = new Set(here);
+  const seen = Object.keys(c.seen).map(Number).filter(id => rowById.has(id));
+  return { expected: here, found: seen.filter(id => hereSet.has(id)), elsewhere: seen.filter(id => !hereSet.has(id)), missing: here.filter(id => !c.seen[id]) };
+}
+
+async function scanIntoCheck(c, text) {
+  const hit = resolveCode(text);
+  if (!hit.items.length && hit.locs.length) {
+    return hit.locs.some(l => c.locs.includes(l)) ? { kind: 'good', msg: `This is ${c.name}. Scan the items on it.` }
+      : { kind: 'warn', msg: `That label is for ${locName(hit.locs[0])}. You're checking ${c.name}.` };
+  }
+  if (!hit.items.length) {
+    if (!c.unknown.includes(hit.code)) { c.unknown.push(hit.code); saveChecks(); drawCheck(c); }
+    return { kind: 'warn', msg: `${hit.code} isn't on anything yet. Listed under Unknown barcodes.` };
+  }
+  let id = hit.items[0];
+  if (hit.items.length > 1) {
+    const order = [...hit.items].sort((a, b) => (c.locs.includes((rowById.get(b) || [])[4]) ? 1 : 0) - (c.locs.includes((rowById.get(a) || [])[4]) ? 1 : 0));
+    id = await choose('Which one is it?', order.map(itemChoice), `Barcode ${hit.code} is on more than one item.`);
+    if (!id) return null;
+  }
+  const r = rowById.get(id);
+  if (!r) return { kind: 'bad', msg: 'That item was removed from the inventory. Set it aside.' };
+  if (c.seen[id]) return { kind: 'good', msg: `Already counted: ${r[1]}` };
+  c.seen[id] = 'scan'; saveChecks(); drawCheck(c);
+  if (!c.locs.includes(r[4])) return { kind: 'warn', msg: `${r[1]} is listed ${r[4] ? 'on ' + locName(r[4]) : 'with no location'}.` };
+  const s = checkState(c);
+  return { kind: 'good', msg: `✓ ${r[1]} (${s.found.length} of ${s.expected.length})` };
+}
+
+function renderChecks() {
+  $('#title').textContent = 'Shelf check';
+  const v = $('#view');
+  if (!cat) { v.innerHTML = '<div class="empty">Loading inventory…</div>'; return; }
+  const open = Object.values(checks).sort((a, b) => b.started - a.started);
+  v.innerHTML = `<div class="chk"><p class="hint" style="margin-top:0">Scan everything on a shelf to verify it and see what's missing. You can stop and come back on this phone.</p>
+    <div class="actions"><button class="btn" data-a="scan" style="flex:1">Scan the shelf label</button><button class="btn ghost" data-a="pick" style="flex:1">Pick a shelf</button></div>
+    ${open.length ? `<div class="box"><h3>On this phone</h3>${open.map(c => { const s = checkState(c);
+      return `<button class="pick" data-a="open" data-k="${c.key}"><span><b>${esc(c.name)}</b><small>${c.done ? 'Finished: ' + c.done.missing.length + ' missing' : `${s.found.length} of ${s.expected.length} found`}</small></span></button>`; }).join('')}</div>` : ''}
+    <div class="box"><h3>Recent checks</h3><div class="hist" id="recent">Loading…</div></div></div>`;
+  v.querySelector('.chk').onclick = async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    if (b.dataset.a === 'open') go('#/check/' + b.dataset.k, true);
+    if (b.dataset.a === 'scan') openScanner({ title: 'Scan the shelf label', async onCode(text, sc) {
+      const hit = resolveCode(text);
+      if (!hit.locs.length) return { kind: 'warn', msg: hit.items.length ? 'That\'s an item. Scan the shelf\'s own label.' : `${hit.code} isn't a shelf label.` };
+      sc.close(); startCheck(hit.locs[0]); return null;
+    } });
+    if (b.dataset.a === 'pick') {
+      const n = {}; cat.items.forEach(r => { if (r[4]) n[r[4]] = (n[r[4]] || 0) + 1; });
+      const by = new Map();
+      Object.keys(cat.locations).forEach(id => {
+        const k = locName(id).toLowerCase(), e2 = by.get(k) || { id: +id, n: 0, label: [locName(id), cat.locations[id][2]].filter(Boolean).join(' — ') };
+        e2.n += n[id] || 0; by.set(k, e2);
+      });
+      const list = [...by.values()].sort((a, c) => a.label.localeCompare(c.label, undefined, { numeric: true }));
+      const pick = await pickFrom({ title: 'Which shelf?', multi: false, allowNew: false, options: list.map(x => [x.label, x.n]), selected: [] });
+      const hit = pick && list.find(x => x.label === pick[0]);
+      if (hit) startCheck(hit.id);
+    }
+  };
+  api('GET', '/audits').then(a => {
+    const box = $('#recent'); if (!box) return;
+    box.innerHTML = a.length ? a.map(x => `<div>${esc(fmtDate(x.at))} · <b>${esc(x.location)}</b> · ${esc(x.by)} · ${x.found} found, ${x.missing} missing</div>`).join('') : 'None yet.';
+  }).catch(e => { const box = $('#recent'); if (box) box.textContent = e.status === 0 ? 'No signal.' : e.message; });
+}
+
+function renderCheck(key) {
+  const c = checks[key];
+  if (!c) { go('#/check', true); return; }
+  if (!cat) { $('#view').innerHTML = '<div class="empty">Loading inventory…</div>'; return; }
+  $('#title').textContent = c.name;
+  loadReader().catch(() => {});          // fetch the reader now, while there's signal
+  drawCheck(c);
+}
+
+function drawCheck(c) {
+  if (route().name !== 'check' || route().key !== c.key) return;
+  const v = $('#view'), y = window.scrollY, done = c.done, s = done || checkState(c);
+  const row = (id, extra) => { const r = rowById.get(id); if (!r) return '';
+    return `<div class="crow">${r[6] ? `<img loading="lazy" src="${esc(thumbUrl(r[6]))}" alt="">` : '<i></i>'}
+      <span class="cn"><b>${esc(r[1])}</b><small>${[r[9] > 1 ? '×' + r[9] : '', c.locs.includes(r[4]) ? '' : (r[4] ? 'Listed on ' + esc(locName(r[4])) : 'No location')].filter(Boolean).join(' · ')}</small></span>
+      <button class="cbtn" data-a="view" data-id="${id}" aria-label="Open item">ⓘ</button>${extra || ''}</div>`; };
+  const sec = (title, ids, extra, note) => ids.length ? `<div class="box"><h3>${title} (${ids.length})</h3>${note ? `<div class="hint">${note}</div>` : ''}${ids.map(id => row(id, extra && extra(id))).join('')}</div>` : '';
+  const total = s.expected.length, pct = total ? Math.round(s.found.length / total * 100) : 0;
+  v.innerHTML = `<div class="chk">
+    <div class="meta"><span>${esc(c.desc || c.name)}</span><span>${s.found.length} of ${total} found</span></div>
+    <div class="progress"><div style="width:${pct}%"></div></div>
+    ${done ? `<div class="verify ok" style="margin-top:12px">Finished. Everything found is verified.${done.marked ? ` ${done.missing.length} marked missing.` : ''}</div>`
+      : '<div class="actions"><button class="btn" data-a="scan" style="flex:1">Scan items</button></div>'}
+    ${sec(done ? 'Missing' : 'Not found yet', s.missing, done ? null : id => `<button class="cbtn tick" data-a="tick" data-id="${id}" aria-label="Mark found">✓</button>`,
+      done ? '' : 'No barcode? Tap ✓ when you see it.')}
+    ${sec('Belongs elsewhere', s.elsewhere, done ? null : id => `${canEdit() ? `<button class="cbtn wide ${c.move[id] ? 'on' : ''}" data-a="move" data-id="${id}">${c.move[id] ? 'Moving here' : 'Move here'}</button>` : ''}
+      <button class="cbtn" data-a="untick" data-id="${id}" aria-label="Undo">×</button>`, done ? '' : 'Put these back on their own shelf, or move them here.')}
+    ${c.unknown.length ? `<div class="box"><h3>Unknown barcodes (${c.unknown.length})</h3>${c.unknown.map((u, i) => `<div class="crow"><span class="cn"><b>${esc(u)}</b></span>
+      ${done ? '' : `${canEdit() ? `<button class="cbtn wide" data-a="attach" data-i="${i}">Put on item</button><button class="cbtn wide" data-a="new" data-i="${i}">Add new</button>` : ''}
+      <button class="cbtn" data-a="drop" data-i="${i}" aria-label="Ignore">×</button>`}</div>`).join('')}</div>` : ''}
+    ${sec('Found', s.found, done ? null : id => `<button class="cbtn" data-a="untick" data-id="${id}" aria-label="Undo">×</button>`)}
+    <div class="actions">${done ? '<button class="btn" data-a="close" style="flex:1">Close</button>'
+      : '<button class="btn" data-a="finish" style="flex:1">Finish this shelf</button><button class="btn ghost" data-a="discard">Discard</button>'}</div></div>`;
+  window.scrollTo(0, y);
+  v.querySelector('.chk').onclick = async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a, id = +b.dataset.id, u = c.unknown[+b.dataset.i];
+    if (a === 'scan') { openScanner({ title: c.name, onCode: t => scanIntoCheck(c, t) }); return; }
+    if (a === 'view') { openedFromList = true; go('#/item/' + id); return; }
+    if (a === 'close') { delete checks[c.key]; saveChecks(); go('#/check', true); return; }
+    if (a === 'finish') { finishCheck(c); return; }
+    if (a === 'discard') {
+      if (confirm(`Discard this check of ${c.name}? Nothing from it will be saved.`)) { delete checks[c.key]; saveChecks(); go('#/check', true); }
+      return;
+    }
+    if (a === 'new') { pendingNew = { code: u, loc: c.locs[0], check: c.key }; openedFromList = true; go('#/new'); return; }
+    if (a === 'attach') {
+      try {
+        const got = await attachCode(u, checkState(c).missing);
+        if (!got) return;
+        c.unknown = c.unknown.filter(x => x !== u); c.seen[got] = 'scan';
+      } catch (err) { toast(err.message); return; }
+    }
+    if (a === 'tick') c.seen[id] = 'tap';
+    if (a === 'untick') { delete c.seen[id]; delete c.move[id]; }
+    if (a === 'move') { if (c.move[id]) delete c.move[id]; else c.move[id] = true; }
+    if (a === 'drop') c.unknown = c.unknown.filter(x => x !== u);
+    saveChecks(); drawCheck(c);
+  };
+}
+
+function finishCheck(c) {
+  const s = checkState(c);
+  const move = s.elsewhere.filter(id => c.move[id]);
+  const m = sheet(`<h3>Finish ${esc(c.name)}?</h3>
+    <p style="margin:6px 0"><b>${s.found.length}</b> found · <b>${s.missing.length}</b> missing · <b>${s.elsewhere.length}</b> belong elsewhere${move.length ? ` (${move.length} moving here)` : ''}${c.unknown.length ? ` · <b>${c.unknown.length}</b> unknown` : ''}</p>
+    ${s.missing.length ? `<label class="opt"><input type="checkbox" id="fmark" checked> <span>Mark the ${s.missing.length} missing for follow-up<br><small class="hint">They stay in the inventory. Scanning one later clears it.</small></span></label>` : ''}
+    <div class="actions"><button class="btn" id="fgo" style="flex:1">Finish</button><button class="btn ghost" id="fno">Keep scanning</button></div>`);
+  m.addEventListener('click', e => { if (e.target === m || e.target.id === 'fno') m.remove(); });
+  m.querySelector('#fgo').onclick = async e => {
+    e.target.disabled = true;
+    const marked = !!(s.missing.length && m.querySelector('#fmark').checked);
+    try {
+      const res = await write('POST', '/audits', { client_key: c.key, location_ids: c.locs, location_name: c.name, started: c.started,
+        found: s.found, elsewhere: s.elsewhere, move, missing: marked ? s.missing : [], unknown: c.unknown }, `Shelf check ${c.name}`);
+      m.remove();
+      // This phone's copy, right away (the next sync confirms it).
+      [...s.found, ...s.elsewhere].forEach(id => { const r = rowById.get(id); r[7] = 1; if (r[5] === 'missing') r[5] = 'available'; });
+      move.forEach(id => { rowById.get(id)[4] = c.locs[0]; });
+      const missing = res && marked ? res.missing : s.missing;      // the server skips any someone else has seen since
+      if (marked) missing.forEach(id => { const r = rowById.get(id); if (r && r[5] === 'available') r[5] = 'missing'; });
+      saveCatalog(); buildIndex();
+      c.done = { ...s, missing, marked };
+      saveChecks(); drawCheck(c); window.scrollTo(0, 0);
+      if (res) { toast('Shelf check saved.'); loadCatalog(); }
+    } catch (err) { e.target.disabled = false; toast(err.message); }
+  };
 }
 
 /* =========================================================================
@@ -1413,12 +1921,13 @@ $('#loginForm').addEventListener('submit', async e => {
   $('#loginErr').textContent = '';
   const btn = e.target.querySelector('button'); btn.disabled = true;
   try {
-    const d = await api('POST', '/login', { password: $('#pw').value });
+    const d = await api('POST', '/login', { password: $('#pw').value, name: $('#vname').value });
     token = d.token; me = d.user;
     localStorage.setItem(LS.token, token); localStorage.setItem(LS.user, JSON.stringify(me));
-    $('#pw').value = '';
+    $('#pw').value = ''; $('#vname').classList.add('hidden');
     start();
   } catch (err) {
+    if (err.status === 422) { $('#vname').classList.remove('hidden'); $('#vname').focus(); }   // volunteer password: ask who
     $('#loginErr').textContent = err.status === 0 ? 'No connection.' : err.message;
   } finally { btn.disabled = false; }
 });

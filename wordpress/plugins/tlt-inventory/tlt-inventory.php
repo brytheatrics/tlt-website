@@ -15,6 +15,8 @@
  *   - Auth: staff sign in with their Callboard password. We call
  *     tlt_callboard_login() (Theatre tab col C) when the Callboard plugin is
  *     active; our own 30-day session lives in transient tlt_inv_sess_<token>.
+ *     Volunteers share one password (TLT_INV_SHARED_PASSWORD in wp-config.php, never
+ *     in this repo): search and verify only, and they type their name.
  *     On a LOCAL dev site without Callboard, define TLT_INV_DEV_PASSWORD in
  *     wp-config.php to sign in as a dev admin.
  *   - Photos: resized copies in uploads/tlt-inventory/<secret>/ with random
@@ -30,7 +32,7 @@
 if ( ! defined( 'ABSPATH' ) ) exit;
 
 const TLT_INV_NS          = 'inventory/v1';
-const TLT_INV_DB_VERSION  = '3';
+const TLT_INV_DB_VERSION  = '4';
 const TLT_INV_SESSION_TTL = 30 * DAY_IN_SECONDS;
 
 // Admins by full name as it appears on the Callboard Theatre tab (case-insensitive).
@@ -157,6 +159,31 @@ function tlt_inv_install() {
   KEY item_id (item_id),
   KEY location_id (location_id),
   KEY status (status)
+) $c;";
+
+    // Old barcodes that more than one record carries. labels.code holds the first
+    // owner; every other owner is listed here, so the scanner can ask which one.
+    $sql[] = "CREATE TABLE {$t('label_shares')} (
+  code varchar(100) NOT NULL,
+  item_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  location_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY  (code,item_id,location_id),
+  KEY item_id (item_id)
+) $c;";
+
+    // One row per finished shelf check.
+    $sql[] = "CREATE TABLE {$t('audits')} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  client_key varchar(40) NOT NULL,
+  location_id bigint(20) unsigned DEFAULT NULL,
+  location_name varchar(120) NOT NULL DEFAULT '',
+  started_at datetime DEFAULT NULL,
+  finished_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_by varchar(120) DEFAULT NULL,
+  result longtext NULL,
+  PRIMARY KEY  (id),
+  UNIQUE KEY client_key (client_key),
+  KEY finished_at (finished_at)
 ) $c;";
 
     $sql[] = "CREATE TABLE {$t('parties')} (
@@ -451,8 +478,10 @@ function tlt_inv_admin_names() {
 
 /** Theatre-tab role/name → inventory permission level + modules. */
 function tlt_inv_build_user( $name, $role, $source ) {
-    $is_admin = in_array( strtolower( trim( $name ) ), tlt_inv_admin_names(), true );
-    $level    = $is_admin ? 'admin' : ( $source === 'token' ? 'volunteer' : 'editor' );
+    // Shared/token sign-ins are volunteers whatever name they give.
+    $volunteer = in_array( $source, [ 'token', 'shared' ], true );
+    $is_admin  = ! $volunteer && in_array( strtolower( trim( $name ) ), tlt_inv_admin_names(), true );
+    $level     = $is_admin ? 'admin' : ( $volunteer ? 'volunteer' : 'editor' );
     return [
         'name'      => $name,
         'role'      => $role,
@@ -482,6 +511,8 @@ function tlt_inv_current_user( WP_REST_Request $req ) {
     if ( ! preg_match( '/^[a-f0-9]{48}$/', $token ) ) return null;
     $user = get_transient( 'tlt_inv_sess_' . $token );
     if ( ! is_array( $user ) ) return null;
+    // Changing (or removing) the shared password signs everyone who used the old one out.
+    if ( $user['source'] === 'shared' && ! hash_equals( tlt_inv_shared_mark(), (string) ( $user['mark'] ?? '' ) ) ) return null;
     set_transient( 'tlt_inv_sess_' . $token, $user, TLT_INV_SESSION_TTL ); // sliding expiry
     return $user;
 }
@@ -502,9 +533,49 @@ function tlt_inv_need( $min ) {
 
 function tlt_inv_ok( $data ) { return rest_ensure_response( [ 'ok' => true, 'data' => $data ] ); }
 
+function tlt_inv_shared_password() {
+    return defined( 'TLT_INV_SHARED_PASSWORD' ) ? trim( (string) TLT_INV_SHARED_PASSWORD ) : '';
+}
+/** Fingerprint of the current shared password, kept in shared sessions. */
+function tlt_inv_shared_mark() {
+    $pw = tlt_inv_shared_password();
+    return $pw === '' ? 'none' : hash_hmac( 'sha256', $pw, wp_salt( 'auth' ) );
+}
+
+const TLT_INV_MAX_BAD_LOGINS = 6;   // per address, per 30 minutes
+
+/** Sign in, limiting wrong guesses: the shared password is short. */
 function tlt_inv_ep_login( WP_REST_Request $req ) {
-    $pw = trim( (string) ( $req->get_json_params()['password'] ?? '' ) );
-    if ( $pw === '' ) return new WP_Error( 'bad_password', 'Enter your password.', [ 'status' => 400 ] );
+    $key = 'tlt_inv_bad_' . md5( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) );
+    $bad = (int) get_transient( $key );
+    if ( $bad >= TLT_INV_MAX_BAD_LOGINS ) {
+        return new WP_Error( 'too_many', 'Too many wrong passwords. Try again in about 30 minutes.', [ 'status' => 429 ] );
+    }
+    $res = tlt_inv_try_login( $req );
+    if ( is_wp_error( $res ) ) {
+        // Locally Callboard is absent, so a wrong password surfaces as signin_unavailable.
+        if ( in_array( $res->get_error_code(), [ 'bad_password', 'signin_unavailable' ], true ) ) set_transient( $key, $bad + 1, 30 * MINUTE_IN_SECONDS );
+    } elseif ( $bad ) {
+        delete_transient( $key );
+    }
+    return $res;
+}
+
+function tlt_inv_try_login( WP_REST_Request $req ) {
+    $in = (array) $req->get_json_params();
+    $pw = trim( (string) ( $in['password'] ?? '' ) );
+    if ( $pw === '' ) return new WP_Error( 'no_password', 'Enter your password.', [ 'status' => 400 ] );
+
+    $shared = tlt_inv_shared_password();
+    if ( $shared !== '' && hash_equals( $shared, $pw ) ) {
+        $name = trim( mb_substr( sanitize_text_field( (string) ( $in['name'] ?? '' ) ), 0, 60 ) );
+        if ( $name === '' ) return new WP_Error( 'need_name', 'What\'s your name?', [ 'status' => 422 ] );
+        $u = tlt_inv_build_user( $name . ' (volunteer)', 'Volunteer', 'shared' );
+        $u['mark'] = tlt_inv_shared_mark();
+        $s = tlt_inv_start_session( $u );
+        unset( $s['user']['mark'] );
+        return tlt_inv_ok( $s );
+    }
 
     // Local dev fallback — only on a local/development environment.
     if ( defined( 'TLT_INV_DEV_PASSWORD' ) && TLT_INV_DEV_PASSWORD !== ''
@@ -546,7 +617,7 @@ function tlt_inv_log( $who, $action, $item_id = null, $detail = null, $loan_id =
     ] );
 }
 
-/** Audit-by-use: any touch marks the item seen, and verified if it wasn't. */
+/** Audit-by-use: any touch marks the item seen, verified if it wasn't, and no longer missing. */
 function tlt_inv_touch( $item_id, $who ) {
     global $wpdb;
     $now = tlt_inv_now();
@@ -554,9 +625,11 @@ function tlt_inv_touch( $item_id, $who ) {
         "UPDATE " . tlt_inv_table( 'items' ) . "
             SET last_seen_at = %s, last_seen_by = %s,
                 verified_at = COALESCE(verified_at, %s),
-                verified_by = COALESCE(verified_by, %s)
+                verified_by = COALESCE(verified_by, %s),
+                updated_at = IF(status = 'missing', %s, updated_at),
+                status = IF(status = 'missing', 'available', status)
           WHERE id = %d",
-        $now, $who, $now, $who, $item_id
+        $now, $who, $now, $who, $now, $item_id
     ) );
 }
 
@@ -587,7 +660,9 @@ function tlt_inv_ep_catalog( WP_REST_Request $req ) {
 
     $v = $wpdb->get_var( "SELECT CONCAT(COUNT(*), '-', COALESCE(MAX(updated_at),'')) FROM $items" )
        . '-' . $wpdb->get_var( "SELECT COUNT(*) FROM $photos" )
-       . '-f3-' . substr( md5( (string) get_option( 'tlt_inv_aliases', '' ) ), 0, 6 );   // bump on row-shape or alias changes
+       . '-' . $wpdb->get_var( "SELECT CONCAT(COUNT(*), '-', COALESCE(SUM(COALESCE(item_id,0)+COALESCE(location_id,0)),0)) FROM " . tlt_inv_table( 'labels' ) )
+       . '-' . $wpdb->get_var( "SELECT COUNT(*) FROM " . tlt_inv_table( 'label_shares' ) )
+       . '-f4-' . substr( md5( (string) get_option( 'tlt_inv_aliases', '' ) ), 0, 6 );   // bump on row-shape or alias changes
     if ( $req->get_param( 'v' ) === $v ) return tlt_inv_ok( [ 'v' => $v, 'unchanged' => true ] );
 
     $rows = $wpdb->get_results(
@@ -623,8 +698,16 @@ function tlt_inv_ep_catalog( WP_REST_Request $req ) {
         $locs[ $id ] = [ $l->name, $l->shorthand, $l->description ];
     }
 
+    // Every scannable code, so scanning works with no signal: [code, item_id, location_id].
+    $codes = $wpdb->get_results(
+        "SELECT code, COALESCE(item_id,0) AS i, COALESCE(location_id,0) AS l FROM " . tlt_inv_table( 'labels' ) . "
+          WHERE status = 'active'
+          UNION SELECT code, item_id, location_id FROM " . tlt_inv_table( 'label_shares' ), ARRAY_N );
+    $codes = array_map( fn( $c ) => [ $c[0], (int) $c[1], (int) $c[2] ], $codes );
+
     return tlt_inv_ok( [
         'v'         => $v,
+        'codes'     => $codes,
         'photoBase' => tlt_inv_photo_base()['url'],
         'locations' => $locs,
         'items'     => $out,
@@ -643,7 +726,8 @@ function tlt_inv_get_item( $id ) {
     $item['photos'] = $wpdb->get_results( $wpdb->prepare(
         "SELECT id, file_web, file_thumb, width, height, caption FROM " . tlt_inv_table( 'photos' ) . " WHERE item_id = %d ORDER BY sort, id", $id ), ARRAY_A );
     $item['labels'] = $wpdb->get_results( $wpdb->prepare(
-        "SELECT code, medium, status, legacy FROM " . tlt_inv_table( 'labels' ) . " WHERE item_id = %d AND status <> 'void'", $id ), ARRAY_A );
+        "SELECT code, medium, status, legacy FROM " . tlt_inv_table( 'labels' ) . " WHERE item_id = %d AND status <> 'void'
+          UNION SELECT code, 'legacy_barcode', 'active', 1 FROM " . tlt_inv_table( 'label_shares' ) . " WHERE item_id = %d", $id, $id ), ARRAY_A );
     $item['location'] = $item['location_id']
         ? $wpdb->get_row( $wpdb->prepare( "SELECT id, name, shorthand, description FROM " . tlt_inv_table( 'locations' ) . " WHERE id = %d", $item['location_id'] ), ARRAY_A )
         : null;
@@ -740,7 +824,152 @@ function tlt_inv_ep_item_create( WP_REST_Request $req ) {
     }
     $id = (int) $wpdb->insert_id;
     tlt_inv_log( $user['name'], 'create', $id );
-    return $reply( $id );
+    $label = isset( $in['label_code'] ) ? tlt_inv_attach_label( (string) $in['label_code'], $id, $user['name'] ) : true;
+    $res   = tlt_inv_get_item( $id ) + [ 'photoBase' => tlt_inv_photo_base()['url'] ];
+    if ( is_wp_error( $label ) ) $res['label_error'] = $label->get_error_message();
+    return tlt_inv_ok( $res );
+}
+
+/* ---------------------------------------------------------------------------
+ * Barcodes: put a scanned code on an item
+ * ------------------------------------------------------------------------- */
+
+/** True, or WP_Error when the code is unusable or already belongs to something. */
+function tlt_inv_attach_label( $code, $item_id, $who ) {
+    global $wpdb;
+    $labels = tlt_inv_table( 'labels' );
+    $code   = trim( sanitize_text_field( $code ) );
+    if ( $code === '' || mb_strlen( $code ) > 100 ) return new WP_Error( 'bad_code', 'That barcode can\'t be used.', [ 'status' => 400 ] );
+    if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM " . tlt_inv_table( 'items' ) . " WHERE id = %d AND status <> 'retired'", $item_id ) ) ) {
+        return new WP_Error( 'not_found', 'Item not found.', [ 'status' => 404 ] );
+    }
+    $set = [ 'item_id' => $item_id, 'status' => 'active', 'assigned_at' => tlt_inv_now(), 'assigned_by' => $who ];
+    $old = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $labels WHERE code = %s", $code ) );
+    if ( $old && (int) $old->item_id === $item_id && $old->status === 'active' ) return true;   // already done
+    $taken = new WP_Error( 'code_taken', "Barcode $code is already on something else.", [ 'status' => 409 ] );
+    if ( $old ) {
+        if ( $old->status !== 'unassigned' || $old->item_id || $old->location_id ) return $taken;
+        $n = $wpdb->query( $wpdb->prepare(
+            "UPDATE $labels SET item_id = %d, status = 'active', assigned_at = %s, assigned_by = %s
+              WHERE code = %s AND status = 'unassigned' AND item_id IS NULL AND location_id IS NULL",
+            $item_id, $set['assigned_at'], $who, $code ) );
+    } else {
+        $n = $wpdb->insert( $labels, $set + [ 'code' => $code, 'medium' => 'legacy_barcode', 'legacy' => 1 ] );
+    }
+    if ( ! $n ) return $taken;   // someone else claimed it first
+    tlt_inv_log( $who, 'label', $item_id, [ 'code' => $code ] );
+    tlt_inv_bump( $item_id, $who );
+    tlt_inv_touch( $item_id, $who );
+    return true;
+}
+
+/** POST /labels/attach { code, item_id } */
+function tlt_inv_ep_label_attach( WP_REST_Request $req ) {
+    $user = tlt_inv_current_user( $req );
+    $in   = (array) $req->get_json_params();
+    $id   = (int) ( $in['item_id'] ?? 0 );
+    $ok   = tlt_inv_attach_label( (string) ( $in['code'] ?? '' ), $id, $user['name'] );
+    if ( is_wp_error( $ok ) ) return $ok;
+    return tlt_inv_ok( tlt_inv_get_item( $id ) + [ 'photoBase' => tlt_inv_photo_base()['url'] ] );
+}
+
+/* ---------------------------------------------------------------------------
+ * Shelf checks
+ * ------------------------------------------------------------------------- */
+
+/**
+ * POST /audits: finish a shelf check.
+ *   client_key, location_ids[], location_name, started (epoch seconds),
+ *   found[], elsewhere[] (seen here, listed on another shelf), move[] (subset of
+ *   elsewhere to relocate here; editors only), missing[], unknown[] (codes)
+ * Everything seen is verified. "missing" is only a follow-up mark: it is set on
+ * items that are still listed here and nobody has seen since the check began.
+ */
+function tlt_inv_ep_audit_finish( WP_REST_Request $req ) {
+    global $wpdb;
+    $user   = tlt_inv_current_user( $req );
+    $in     = (array) $req->get_json_params();
+    $items  = tlt_inv_table( 'items' );
+    $audits = tlt_inv_table( 'audits' );
+
+    $key = (string) ( $in['client_key'] ?? '' );
+    if ( ! preg_match( '/^[A-Za-z0-9-]{16,40}$/', $key ) ) return new WP_Error( 'bad_key', 'Couldn\'t save that check.', [ 'status' => 400 ] );
+    $ids  = fn( $k ) => array_slice( array_values( array_unique( array_filter( array_map( 'intval', (array) ( $in[ $k ] ?? [] ) ) ) ) ), 0, 3000 );
+    $locs = $ids( 'location_ids' );
+    if ( ! $locs ) return new WP_Error( 'no_location', 'Pick a shelf first.', [ 'status' => 400 ] );
+    $name  = $wpdb->get_var( $wpdb->prepare( "SELECT name FROM " . tlt_inv_table( 'locations' ) . " WHERE id = %d", $locs[0] ) );
+    if ( $name === null ) return new WP_Error( 'no_location', 'That shelf doesn\'t exist any more.', [ 'status' => 404 ] );
+    $move = array_values( array_intersect( $ids( 'move' ), $ids( 'elsewhere' ) ) );
+    if ( $move && TLT_INV_LEVELS[ $user['level'] ] < TLT_INV_LEVELS['editor'] ) {
+        return new WP_Error( 'forbidden', 'Only editors can move items to another shelf.', [ 'status' => 403 ] );
+    }
+
+    $now     = tlt_inv_now();
+    $started = min( time(), max( 0, (int) ( $in['started'] ?? 0 ) ) ) ?: time();
+    $started = wp_date( 'Y-m-d H:i:s', $started );
+    $unknown = array_slice( array_map( 'sanitize_text_field', array_filter( (array) ( $in['unknown'] ?? [] ), 'is_string' ) ), 0, 200 );
+
+    $wpdb->query( 'START TRANSACTION' );
+    $hide = $wpdb->suppress_errors( true );   // a duplicate key here just means a retry
+    $new  = $wpdb->insert( $audits, [ 'client_key' => $key, 'location_id' => $locs[0], 'location_name' => $name,
+        'started_at' => $started, 'finished_at' => $now, 'finished_by' => $user['name'] ] );
+    $wpdb->suppress_errors( $hide );
+    if ( ! $new ) {
+        $wpdb->query( 'ROLLBACK' );
+        $old = $wpdb->get_var( $wpdb->prepare( "SELECT result FROM $audits WHERE client_key = %s", $key ) );
+        return $old !== null ? tlt_inv_ok( json_decode( $old, true ) )
+                             : new WP_Error( 'save_failed', 'Couldn\'t save that check. Try again.', [ 'status' => 500 ] );
+    }
+    $audit_id = (int) $wpdb->insert_id;
+
+    $res = [ 'found' => [], 'elsewhere' => [], 'moved' => [], 'missing' => [], 'unknown' => $unknown ];
+    foreach ( [ 'found', 'elsewhere' ] as $kind ) {
+        foreach ( $ids( $kind ) as $id ) {
+            $it = $wpdb->get_row( $wpdb->prepare( "SELECT id, location_id, verified_at FROM $items WHERE id = %d AND status <> 'retired'", $id ) );
+            if ( ! $it ) continue;
+            tlt_inv_touch( $id, $user['name'] );
+            tlt_inv_bump( $id, $user['name'] );
+            $d = [ 'audit' => $audit_id, 'location' => $name ];
+            if ( ! $it->verified_at ) $d['verified'] = 1;
+            tlt_inv_log( $user['name'], 'shelf_seen', $id, $d );
+            $res[ $kind ][] = $id;
+            if ( in_array( $id, $move, true ) && (int) $it->location_id !== $locs[0] ) {
+                $wpdb->update( $items, [ 'location_id' => $locs[0] ], [ 'id' => $id ] );
+                tlt_inv_log( $user['name'], 'edit', $id, [ 'before' => [ 'location_id' => $it->location_id ], 'after' => [ 'location_id' => $locs[0] ], 'audit' => $audit_id ] );
+                $res['moved'][] = $id;
+            }
+        }
+    }
+    $in_locs = implode( ',', $locs );   // ints
+    foreach ( array_diff( $ids( 'missing' ), $res['found'], $res['elsewhere'] ) as $id ) {
+        $n = $wpdb->query( $wpdb->prepare(
+            "UPDATE $items SET status = 'missing', updated_at = %s, updated_by = %s
+              WHERE id = %d AND status = 'available' AND location_id IN ($in_locs)
+                AND (last_seen_at IS NULL OR last_seen_at < %s)", $now, $user['name'], $id, $started ) );
+        if ( $n ) {
+            tlt_inv_log( $user['name'], 'missing', $id, [ 'audit' => $audit_id, 'location' => $name ] );
+            $res['missing'][] = $id;
+        }
+    }
+    $saved = $wpdb->update( $audits, [ 'result' => wp_json_encode( $res ) ], [ 'id' => $audit_id ] );
+    if ( $saved === false ) {
+        $wpdb->query( 'ROLLBACK' );
+        return new WP_Error( 'save_failed', 'Couldn\'t save that check. Try again.', [ 'status' => 500 ] );
+    }
+    $wpdb->query( 'COMMIT' );
+    return tlt_inv_ok( $res );
+}
+
+/** GET /audits: the latest finished checks. */
+function tlt_inv_ep_audits( WP_REST_Request $req ) {
+    global $wpdb;
+    $out = [];
+    foreach ( $wpdb->get_results( "SELECT * FROM " . tlt_inv_table( 'audits' ) . " ORDER BY finished_at DESC, id DESC LIMIT 30" ) as $a ) {
+        $r = json_decode( (string) $a->result, true ) ?: [];
+        $out[] = [ 'location' => $a->location_name, 'at' => $a->finished_at, 'by' => $a->finished_by,
+            'found' => count( $r['found'] ?? [] ), 'missing' => count( $r['missing'] ?? [] ), 'elsewhere' => count( $r['elsewhere'] ?? [] ) ];
+    }
+    return tlt_inv_ok( $out );
 }
 
 function tlt_inv_ep_item_update( WP_REST_Request $req ) {
@@ -785,9 +1014,11 @@ function tlt_inv_ep_item_seen( WP_REST_Request $req ) {
     global $wpdb;
     $user = tlt_inv_current_user( $req );
     $id   = (int) $req['id'];
-    $was  = $wpdb->get_var( $wpdb->prepare( "SELECT verified_at FROM " . tlt_inv_table( 'items' ) . " WHERE id = %d", $id ) );
+    $row  = $wpdb->get_row( $wpdb->prepare( "SELECT verified_at, status FROM " . tlt_inv_table( 'items' ) . " WHERE id = %d", $id ) );
+    if ( ! $row ) return new WP_Error( 'not_found', 'Item not found.', [ 'status' => 404 ] );
     tlt_inv_touch( $id, $user['name'] );
-    if ( ! $was ) {
+    if ( $row->status === 'missing' ) tlt_inv_log( $user['name'], 'found', $id );
+    if ( ! $row->verified_at ) {
         // Bump updated_at so phones pick up the new verified state on next catalog sync.
         $wpdb->update( tlt_inv_table( 'items' ), [ 'updated_at' => tlt_inv_now() ], [ 'id' => $id ] );
         tlt_inv_log( $user['name'], 'verify', $id );
@@ -844,6 +1075,7 @@ function tlt_inv_ep_item_remove( WP_REST_Request $req ) {
         $wpdb->update( tlt_inv_table( 'labels' ),
             [ 'item_id' => null, 'status' => 'unassigned', 'assigned_at' => null, 'assigned_by' => null ],
             [ 'item_id' => $id ] );
+        $wpdb->delete( tlt_inv_table( 'label_shares' ), [ 'item_id' => $id ] );
         $wpdb->delete( tlt_inv_table( 'items' ), [ 'id' => $id ] );
         tlt_inv_log( $user['name'], 'delete', null, [ 'item_id' => $id, 'name' => $item->name, 'note' => $note ] );
         return tlt_inv_ok( [ 'deleted' => true ] );
@@ -1008,6 +1240,13 @@ add_action( 'rest_api_init', function () {
     ] );
     register_rest_route( $ns, '/stats', [
         'methods' => 'GET', 'callback' => 'tlt_inv_ep_stats', 'permission_callback' => tlt_inv_need( 'volunteer' ),
+    ] );
+    register_rest_route( $ns, '/labels/attach', [
+        'methods' => 'POST', 'callback' => 'tlt_inv_ep_label_attach', 'permission_callback' => tlt_inv_need( 'editor' ),
+    ] );
+    register_rest_route( $ns, '/audits', [
+        [ 'methods' => 'GET',  'callback' => 'tlt_inv_ep_audits',       'permission_callback' => tlt_inv_need( 'volunteer' ) ],
+        [ 'methods' => 'POST', 'callback' => 'tlt_inv_ep_audit_finish', 'permission_callback' => tlt_inv_need( 'volunteer' ) ],
     ] );
     register_rest_route( $ns, '/items', [
         'methods' => 'POST', 'callback' => 'tlt_inv_ep_item_create', 'permission_callback' => tlt_inv_need( 'editor' ),
