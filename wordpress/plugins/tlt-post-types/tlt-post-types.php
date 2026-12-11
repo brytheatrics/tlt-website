@@ -947,3 +947,12 @@ add_action( 'admin_print_footer_scripts', function () {
 register_deactivation_hook( __FILE__, function () {
     flush_rewrite_rules();
 } );
+
+// WordPress auto-updates (core and plugins) can leave the rewrite_rules option
+// stale — the CPT rules we register in init get silently dropped and every
+// /shows/<slug>/ URL 404s until someone manually flushes. Cloudways FPC masks
+// it until pages expire. 2026-12-09 auto-update hit us this way. Hook after
+// any upgrade and defer a flush to shutdown so CPT routes survive it.
+add_action( 'upgrader_process_complete', function () {
+    add_action( 'shutdown', 'flush_rewrite_rules' );
+} );

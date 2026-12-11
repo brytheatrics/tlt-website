@@ -54,8 +54,18 @@ Callboard is the template for any app that needs a staff-facing tool backed by a
 
 **Deploy (from `deploy/`):**
 ```bash
+# Plugin (PHP)
 scp -i /c/Users/blake/.ssh/tlt_cloudways wordpress/plugins/tlt-callboard/tlt-callboard.php master_vdrkzztcte@64.23.180.12:~/applications/dtvxxevyxd/public_html/wp-content/plugins/tlt-callboard/tlt-callboard.php
-scp -i /c/Users/blake/.ssh/tlt_cloudways deploy/callboard-frontend/index.html master_vdrkzztcte@64.23.180.12:~/applications/dtvxxevyxd/public_html/callboard/index.html
+
+# Frontend app — goes to EACH per-season subdir, NOT to /callboard/index.html.
+# /callboard/index.html is the season-chooser landing page; overwriting it
+# with the app silently kills the landing (this bit us for weeks).
+scp -i /c/Users/blake/.ssh/tlt_cloudways deploy/callboard-frontend/index.html master_vdrkzztcte@64.23.180.12:~/applications/dtvxxevyxd/public_html/callboard/2627/index.html
+scp -i /c/Users/blake/.ssh/tlt_cloudways deploy/callboard-frontend/index.html master_vdrkzztcte@64.23.180.12:~/applications/dtvxxevyxd/public_html/callboard/2728/index.html
+
+# Landing page (only when the landing itself changes)
+scp -i /c/Users/blake/.ssh/tlt_cloudways deploy/callboard-landing/index.html master_vdrkzztcte@64.23.180.12:~/applications/dtvxxevyxd/public_html/callboard/index.html
+
 # Then bump the sheet-cache so the next read sees fresh data:
 ssh … "cd ~/applications/dtvxxevyxd/public_html && wp eval 'tlt_cb_bump_cache();'"
 ```

@@ -143,7 +143,8 @@ These are things where the port is functionally correct but not pixel-identical 
 - **Frontend (source of truth is the port script + GAS Index.html)**:
   - Source: `deploy/callboard-gas-reference/Index.html` (mirror of the GAS Drive folder)
   - Transformer: `scratchpad/port_callboard.py` (in the temp scratchpad — copy to `deploy/` if you want it in git)
-  - Output: `deploy/callboard-frontend/index.html` (deployed to `/callboard/index.html`)
+  - Output: `deploy/callboard-frontend/index.html` — the Callboard **app** (deployed to each per-season subdir, NOT to `/callboard/index.html`).
+- **Landing page** (season chooser at `/callboard/`): `deploy/callboard-landing/index.html` — small static page that lists active seasons as buttons. **Do NOT overwrite with the app file.** The deploy below gets this right; the old sequence (which scp'd the app to `/callboard/index.html`) silently clobbered the landing every time.
 - **Reference GAS files**: `deploy/callboard-gas-reference/` (added this session)
 
 ## Redeploying
@@ -156,10 +157,18 @@ tar -czf - -C wordpress/plugins tlt-callboard \
   | ssh -i "$SSH_KEY" "${SSH_USER}@${SSH_HOST}" \
     "cd applications/dtvxxevyxd/public_html/wp-content/plugins && tar -xzf -"
 
-# Frontend
-cat deploy/callboard-frontend/index.html \
-  | ssh -i "$SSH_KEY" "${SSH_USER}@${SSH_HOST}" \
-    "cat > applications/dtvxxevyxd/public_html/callboard/index.html"
+# Landing page (season chooser at /callboard/)
+scp -i "$SSH_KEY" deploy/callboard-landing/index.html \
+  "${SSH_USER}@${SSH_HOST}:~/applications/dtvxxevyxd/public_html/callboard/index.html"
+
+# App — one copy per active season. The plugin's template_redirect reads from
+# the first registry season's dir when WP serves a dynamic /callboard/<N>/
+# URL, so at minimum keep /callboard/<first-registry-season>/index.html
+# current. Extra per-season copies on disk are served directly by nginx.
+scp -i "$SSH_KEY" deploy/callboard-frontend/index.html \
+  "${SSH_USER}@${SSH_HOST}:~/applications/dtvxxevyxd/public_html/callboard/2627/index.html"
+scp -i "$SSH_KEY" deploy/callboard-frontend/index.html \
+  "${SSH_USER}@${SSH_HOST}:~/applications/dtvxxevyxd/public_html/callboard/2728/index.html"
 ```
 
 **Then purge Cloudways Full Page Cache from the dashboard.**
